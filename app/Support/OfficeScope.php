@@ -1,0 +1,146 @@
+<?php
+
+namespace App\Support;
+
+use App\Enums\UserRole;
+use App\Models\Office;
+use App\Models\User;
+use Illuminate\Contracts\Database\Eloquent\Builder as EloquentContract;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Whose receipts, deposits and reports a signed-in person may see: their own
+ * office's. Every read of office-owned data goes through apply(), and every
+ * write stamps ownerId(), so one office cannot see or change another's.
+ *
+ * - Someone with an office sees only that office's rows.
+ * - An administrator or a regional viewer sees every office, or one when `office_id` is on the request.
+ *   What belongs to a person's own office alone (OR numbers, ranges, signatories) uses own() instead.
+ * - Someone with no office sees only rows that belong to none, i.e. nothing in practice.
+ * - With nobody signed in (the console, queued jobs) nothing is filtered.
+ */
+final class OfficeScope
+{
+    public static function user(): ?User
+    {
+        return Auth::user();
+    }
+
+    /** The signed-in person's own office, or null. */
+    public static function ownerId(): ?int
+    {
+        $attributes = request()->attributes;
+
+        return $attributes->has('acting_office') ? $attributes->get('acting_office') : self::user()?->office_id;
+    }
+
+    /** An administrator issuing for another office (or the test office) for the rest of this request. */
+    public static function actAs(int $officeId): void
+    {
+        request()->attributes->set('acting_office', $officeId);
+    }
+
+    /** The test offices' ids: their receipts stay out of the all-offices views. */
+    private static function testOfficeIds(): array
+    {
+        $attributes = request()->attributes;
+        if (! $attributes->has('test_offices')) {
+            $attributes->set('test_offices', DB::table('offices')->where('is_test', 1)->pluck('id')->all());
+        }
+
+        return $attributes->get('test_offices');
+    }
+
+    public static function seesAllOffices(): bool
+    {
+        return in_array(self::user()?->role, [UserRole::RegionalViewer, UserRole::Administrator], true);
+    }
+
+    /** The office a read is narrowed to: null means every office. */
+    public static function filterId(): ?int
+    {
+        if (self::seesAllOffices()) {
+            // An explicit ?office_id= wins; otherwise the office picked in the header (kept in the session).
+            $id = (int) (request()->query('office_id') ?? (request()->hasSession() ? request()->session()->get('office_view') : 0));
+
+            return $id > 0 ? $id : null;
+        }
+
+        return self::ownerId();
+    }
+
+    /**
+     * @template T of QueryBuilder|EloquentContract
+     *
+     * @param  T  $query
+     * @return T
+     */
+    public static function apply($query, string $column = 'office_id')
+    {
+        if (self::user() === null) {
+            return $query;
+        }
+
+        $id = self::filterId();
+        if (self::seesAllOffices() && $id === null) {
+            $test = self::testOfficeIds();
+
+            return $test === [] ? $query : $query->where(fn ($q) => $q->whereNull($column)->orWhereNotIn($column, $test));
+        }
+
+        return $id === null ? $query->whereNull($column) : $query->where($column, $id);
+    }
+
+    /** A query on an office-owned table, narrowed to the person's office; the table may carry an alias ("or_headers as oh"). */
+    public static function table(string $table): QueryBuilder
+    {
+        $alias = str_contains($table, ' as ') ? explode(' as ', $table)[1] : $table;
+
+        return self::apply(DB::table($table), "{$alias}.office_id");
+    }
+
+    /** A query on an office-owned table, strictly the signed-in person's own office whatever their role: for numbering and what they set up for their office. */
+    public static function own(string $table): QueryBuilder
+    {
+        return self::ownApply(DB::table($table), (str_contains($table, ' as ') ? explode(' as ', $table)[1] : $table).'.office_id');
+    }
+
+    /** The same strict narrowing for a query already built. */
+    public static function ownApply($query, string $column = 'office_id')
+    {
+        return self::user() === null ? $query : $query->where($column, self::ownerId());
+    }
+
+    /** The same narrowing as a SQL fragment for hand-written queries: [" AND col = ?", [id]], or an empty one when nothing is narrowed. */
+    public static function sql(string $column): array
+    {
+        if (self::user() === null) {
+            return ['', []];
+        }
+
+        $id = self::filterId();
+        if (self::seesAllOffices() && $id === null) {
+            $test = self::testOfficeIds();
+
+            return $test === [] ? ['', []] : [" AND ({$column} IS NULL OR {$column} NOT IN (".implode(',', array_fill(0, count($test), '?')).'))', $test];
+        }
+
+        return $id === null ? [" AND {$column} IS NULL", []] : [" AND {$column} = ?", [$id]];
+    }
+
+    /** A setting that belongs to the signed-in person's office: its key with the office id on it (the plain key for someone with none). */
+    public static function settingKey(string $key): string
+    {
+        return ($id = self::ownerId()) ? $key.'@'.$id : $key;
+    }
+
+    /** The name printed on reports and receipts for what is in scope: the office's, or "All offices". */
+    public static function name(): string
+    {
+        $id = self::filterId();
+
+        return $id === null ? (self::seesAllOffices() ? 'All offices' : '') : (string) Office::where('id', $id)->value('office_name');
+    }
+}

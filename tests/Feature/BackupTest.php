@@ -1,0 +1,230 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use App\Services\Backup\Backups;
+use App\Services\Backup\SqlDump;
+use App\Support\BackupRetention;
+use App\Support\BackupSchedule;
+use DateTimeImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+class BackupTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private string $dir;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->dir = sys_get_temp_dir().'/urrs-bk-'.bin2hex(random_bytes(4));
+        $this->actingAs(User::factory()->administrator()->create());
+        $this->setting('backup_storage_root', $this->dir);
+        DB::table('funds')->insert(['fund_no' => '01', 'fund_desc' => "O'BRIEN \\ FUND; DROP TABLE users", 'fund_acct' => 'A']);
+    }
+
+    protected function tearDown(): void
+    {
+        foreach (glob($this->dir.'/{,.}*', GLOB_BRACE) ?: [] as $f) {
+            if (is_file($f)) {
+                @unlink($f);
+            } elseif (is_dir($f) && ! in_array(basename($f), ['.', '..'], true)) {
+                array_map('unlink', array_filter(glob($f.'/{,.}*', GLOB_BRACE) ?: [], 'is_file'));
+                @rmdir($f);
+            }
+        }
+        @rmdir($this->dir);
+        parent::tearDown();
+    }
+
+    private function setting(string $k, string $v): void
+    {
+        DB::table('settings')->updateOrInsert(['setting_key' => $k], ['setting_value' => $v]);
+    }
+
+    private function upload(string $sql, string $name = 'b.sql'): UploadedFile
+    {
+        return UploadedFile::fake()->createWithContent($name, $sql);
+    }
+
+    public function test_only_administrators_reach_backup(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        foreach (['/backup', '/backup/download', '/backup/seed', '/backup/automated'] as $url) {
+            $this->get($url)->assertForbidden();
+        }
+        $this->post('/backup/restore', [])->assertForbidden();
+    }
+
+    public function test_pages_render_and_the_download_is_a_complete_backup(): void
+    {
+        $this->get('/backup')->assertOk();
+        $this->get('/backup/automated')->assertOk();
+
+        $res = $this->get('/backup/download')->assertOk();
+        $sql = $res->streamedContent();
+        $this->assertStringContainsString('CREATE TABLE `funds`', $sql);
+        $this->assertStringContainsString(SqlDump::END_MARK, $sql);
+        $this->assertStringNotContainsString('CREATE TABLE `sessions`', $sql);
+
+        $this->get('/backup/seed')->assertOk();
+    }
+
+    public function test_a_dump_reads_back_exactly_even_with_quotes_backslashes_and_semicolons_in_the_data(): void
+    {
+        $path = $this->dir.'/t.sql';
+        mkdir($this->dir, 0775, true);
+        $counts = SqlDump::write($path, 'tester');
+
+        $this->assertSame(1, $counts['funds']);
+        $this->assertStringContainsString('tables', SqlDump::check($path, $counts));
+
+        $inserts = array_values(array_filter(SqlDump::statements(file_get_contents($path)), fn ($s) => str_starts_with($s, 'INSERT INTO `funds`')));
+        $this->assertCount(1, $inserts);
+        $this->assertStringContainsString("O\\'BRIEN \\\\ FUND; DROP TABLE users", $inserts[0]);
+    }
+
+    public function test_a_truncated_or_foreign_file_fails_the_check(): void
+    {
+        mkdir($this->dir, 0775, true);
+        $path = $this->dir.'/t.sql';
+        $counts = SqlDump::write($path, 'tester');
+
+        file_put_contents($this->dir.'/cut.sql', substr(file_get_contents($path), 0, 400));
+        file_put_contents($this->dir.'/other.sql', "SELECT 1;\n");
+
+        foreach (['cut.sql', 'other.sql'] as $f) {
+            try {
+                SqlDump::check($this->dir.'/'.$f, $counts);
+                $this->fail("{$f} passed");
+            } catch (\RuntimeException) {
+                $this->assertTrue(true);
+            }
+        }
+    }
+
+    public function test_the_restore_accepts_only_what_the_dump_writes(): void
+    {
+        $t = SqlDump::tables();
+        $kind = fn (string $s) => SqlDump::classify($s, $t)['kind'];
+
+        $this->assertSame('insert', $kind("INSERT INTO `funds` (`fund_no`) VALUES\n('9')"));
+        $this->assertSame('drop', $kind('DROP TABLE IF EXISTS `funds`'));
+        $this->assertSame('create', $kind('CREATE TABLE `funds` (`a` int)'));
+        $this->assertSame('set', $kind('SET FOREIGN_KEY_CHECKS = 0'));
+        foreach ([
+            'DROP DATABASE urrs', 'DROP TABLE `mysql`', 'UPDATE users SET role = 1', 'DELETE FROM funds', 'GRANT ALL ON *.* TO x',
+            'CREATE TRIGGER x BEFORE INSERT ON funds FOR EACH ROW SET @a=1', 'SET GLOBAL sql_mode = 1', 'INSERT INTO `mysql`.`user` VALUES (1)',
+            'INSERT INTO `funds` SELECT * FROM `users`', 'LOAD DATA INFILE 1', 'CREATE USER x',
+        ] as $bad) {
+            $this->assertSame('reject', $kind($bad), $bad);
+        }
+    }
+
+    public function test_a_restore_needs_the_typed_word_and_a_clean_file_and_changes_nothing_otherwise(): void
+    {
+        $before = DB::table('funds')->count();
+        $good = "-- x\nINSERT INTO `funds` (`fund_no`, `fund_desc`, `fund_acct`) VALUES ('77', 'RESTORED', 'A');\n".str_repeat('-- pad', 30)."\n";
+
+        $this->post('/backup/restore', ['sql_file' => $this->upload($good), 'confirm_text' => 'nope'])->assertSessionHasErrors('confirm_text');
+        $this->post('/backup/restore', ['sql_file' => $this->upload($good, 'b.txt'), 'confirm_text' => 'RESTORE'])->assertSessionHasErrors('sql_file');
+        $hostile = $good."UPDATE `users` SET role = 'administrator';\n";
+        $this->post('/backup/restore', ['sql_file' => $this->upload($hostile), 'confirm_text' => 'RESTORE'])->assertSessionHas('error', fn ($m) => str_contains($m, 'nothing was changed'));
+
+        $this->assertSame($before, DB::table('funds')->count());
+
+        $this->post('/backup/restore', ['sql_file' => $this->upload($good), 'confirm_text' => 'restore'])->assertSessionHas('status', fn ($m) => str_contains($m, '1 statements executed'));
+        $this->assertDatabaseHas('funds', ['fund_no' => '77']);
+        $this->assertDatabaseHas('audit_log', ['event_type' => 'restore']);
+    }
+
+    public function test_user_accounts_are_restored_only_when_asked(): void
+    {
+        $sql = "INSERT INTO `users` (`imis_user_id`, `username`, `name`, `role`) VALUES (999001, 'ghost', 'G', 'collecting-officer');\n".str_repeat('-- pad', 30)."\n";
+
+        $this->post('/backup/restore', ['sql_file' => $this->upload($sql), 'confirm_text' => 'RESTORE'])->assertSessionHas('error');
+        $this->assertDatabaseMissing('users', ['username' => 'ghost']);
+
+        $this->post('/backup/restore', ['sql_file' => $this->upload($sql), 'confirm_text' => 'RESTORE', 'include_users' => true])->assertSessionHas('status');
+        $this->assertDatabaseHas('users', ['username' => 'ghost']);
+    }
+
+    public function test_a_manual_backup_is_made_checked_recorded_and_downloadable(): void
+    {
+        $res = $this->post('/backup/automated/run')->assertSessionHas('status');
+        $job = DB::table('backup_jobs')->first();
+
+        $this->assertSame(['success', 'file_checked'], [$job->generation_status, $job->verification_status]);
+        $this->assertTrue(BackupSchedule::isSafeFilename($job->filename));
+        $this->assertSame(hash_file('sha256', $this->dir.'/'.$job->filename), $job->sha256);
+        $this->assertFileExists($this->dir.'/.htaccess');
+
+        $this->get("/backup/automated/{$job->id}/download")->assertOk()->assertDownload($job->filename);
+        $this->assertDatabaseHas('audit_log', ['event_type' => 'backup', 'record_key' => $job->job_uid]);
+    }
+
+    public function test_the_scheduled_pass_does_nothing_while_off_and_makes_due_events_once_when_on(): void
+    {
+        $b = new Backups;
+        $now = new DateTimeImmutable('2026-07-21 08:00', new \DateTimeZone('Asia/Manila'));
+
+        $this->assertSame('disabled', $b->runScheduled($now)['status']);
+        $this->assertSame(0, DB::table('backup_jobs')->count());
+
+        $this->setting('backup_enabled', '1');
+        $this->setting('backup_schedule_start', '2026-07-01');
+        $b = new Backups;
+        $r = $b->runScheduled($now);
+        $this->assertSame(0, $r['failed']);
+        $this->assertSame(1, DB::table('backup_jobs')->where('generation_status', 'success')->count()); // the Jul 20 period end; Jun 30 is before the start
+
+        $again = (new Backups)->runScheduled($now);
+        $this->assertSame([0, 0], [$again['created'], $again['made']]);
+    }
+
+    public function test_a_failure_is_recorded_retried_later_and_raises_an_alert(): void
+    {
+        $this->setting('backup_storage_root', str_replace('\\', '/', __FILE__)); // a file, so no folder can be made there
+        $job = (new Backups)->runManual('admin', new DateTimeImmutable('now'));
+
+        $this->assertSame('failed', $job->generation_status);
+        $this->assertNotNull($job->error_summary);
+        $this->assertGreaterThan(0, DB::table('backup_notifications')->count());
+        $this->assertNotEmpty(Backups::dashboardAlerts());
+    }
+
+    public function test_retention_never_touches_what_is_not_confirmed_good_or_the_newest(): void
+    {
+        $now = new DateTimeImmutable('2026-12-18');
+        $job = fn (int $id, string $cut, string $v = 'file_checked', string $trigger = 'month_end') => ['id' => $id, 'trigger_type' => $trigger, 'cutoff_date' => $cut, 'generation_status' => 'success', 'verification_status' => $v, 'finished_at' => $cut.' 23:00:00', 'deleted_at' => null, 'filename' => "f$id.sql"];
+        $jobs = [$job(1, '2015-01-31'), $job(2, '2015-02-28', 'failed'), $job(3, '2026-11-30'), $job(4, '2026-10-31'), $job(5, '2026-09-30')];
+        $policy = ['enabled' => true, 'keep_min' => 3, 'scheduled_months' => 60, 'manual_days' => 180, 'daily_days' => 30];
+
+        $this->assertSame([1], array_keys(BackupRetention::select($jobs, $now, $policy)));
+        $this->assertSame([], BackupRetention::select($jobs, $now, ['enabled' => false] + $policy));
+        $this->assertSame([], BackupRetention::select(array_slice($jobs, 0, 3), $now, $policy), 'the newest three are always kept');
+    }
+
+    public function test_settings_are_validated_and_automatic_deletion_needs_confirmation(): void
+    {
+        $base = ['enabled' => true, 'due_time' => '23:59', 'daily_time' => '17:30', 'retention_scheduled_months' => 60, 'retention_manual_days' => 180, 'retention_daily_days' => 30, 'retention_keep_min' => 6];
+
+        $this->put('/backup/automated', ['due_time' => '25:00'] + $base)->assertSessionHasErrors('due_time');
+        $this->put('/backup/automated', ['storage_root' => public_path('x')] + $base)->assertSessionHasErrors('storage_root');
+        $this->put('/backup/automated', ['storage_root' => 'relative/dir'] + $base)->assertSessionHasErrors('storage_root');
+        $this->put('/backup/automated', ['retention_enabled' => true] + $base)->assertSessionHasErrors('retention_confirm');
+        $this->assertSame('0', DB::table('settings')->where('setting_key', 'backup_retention_enabled')->value('setting_value') ?? '0');
+
+        $this->put('/backup/automated', ['retention_enabled' => true, 'retention_confirm' => 'enable'] + $base)->assertSessionHasNoErrors();
+        $this->assertSame('1', DB::table('settings')->where('setting_key', 'backup_retention_enabled')->value('setting_value'));
+        $this->assertSame(date('Y-m-d'), DB::table('settings')->where('setting_key', 'backup_schedule_start')->value('setting_value'));
+        $this->assertDatabaseHas('audit_log', ['record_key' => 'backup_settings']);
+    }
+}

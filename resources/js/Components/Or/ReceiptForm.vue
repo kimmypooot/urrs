@@ -1,0 +1,207 @@
+<script setup>
+import { computed, onMounted, ref } from 'vue';
+import Card from '@cscro8/ui/Components/UI/Card.vue';
+import Button from '@cscro8/ui/Components/UI/Button.vue';
+import Badge from '@cscro8/ui/Components/UI/Badge.vue';
+import Alert from '@cscro8/ui/Components/Feedback/Alert.vue';
+import TextInput from '@cscro8/ui/Components/Forms/TextInput.vue';
+import DatePicker from '@cscro8/ui/Components/Forms/DatePicker.vue';
+import Combobox from '@cscro8/ui/Components/Forms/Combobox.vue';
+import Radio from '@cscro8/ui/Components/Forms/Radio.vue';
+import FormGroup from '@cscro8/ui/Components/Forms/FormGroup.vue';
+import Textarea from '@cscro8/ui/Components/Forms/Textarea.vue';
+/**
+ * The receipt form, shared by Issue and Edit. The server re-checks every rule
+ * (it cannot be bypassed here). Picking an account code fills the
+ * line from its preset fee, as the issue form does: the amount is the price
+ * times the copies, and a 613-series description carries "(N copies)".
+ */
+const props = defineProps({
+    form: { type: Object, required: true },
+    funds: { type: Array, required: true },
+    modes: { type: Array, required: true },
+    signatories: { type: Array, required: true },
+    banks: { type: Array, default: () => [] },
+    payeeNames: { type: Array, default: () => [] },
+    /** Issuing: the number the receipt will get when the OR number is left blank. Editing: null. */
+    autoNumber: { type: String, default: null },
+    issuing: { type: Boolean, default: false },
+});
+
+defineEmits(['submit']);
+
+const form = props.form;
+
+const catalog = ref({});
+const orNoLocked = ref(true);
+const is613 = (code) => /^613/.test((code ?? '').trim());
+
+async function loadCodes() {
+    if (!form.fund_no) { catalog.value = {}; return; }
+    const response = await fetch(`/or/codes?fund_no=${encodeURIComponent(form.fund_no)}`, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+    catalog.value = Object.fromEntries((await response.json()).map((c) => [c.code, c]));
+}
+onMounted(loadCodes);
+
+const autoLocked = computed(() => props.issuing && orNoLocked.value);
+const orNoHelp = computed(() => {
+    if (!props.issuing) return orNoLocked.value ? 'Change the number only when needed.' : 'Manual override: it must not belong to another receipt.';
+    return orNoLocked.value ? 'Assigned automatically when you save: a recycled number first, then the active range.' : 'Manual override: it must not belong to another receipt. The automatic number is not used.';
+});
+function unlockOrNo() {
+    orNoLocked.value = false;
+    if (props.issuing) form.or_no = props.autoNumber ?? '';
+}
+function useAutomatic() {
+    orNoLocked.value = true;
+    form.or_no = '';
+}
+
+// Lines belong to a fund's account codes: a new receipt starts over when the fund changes.
+const fundChanged = (value) => {
+    form.fund_no = value;
+    if (props.issuing) form.items = [blankLine()];
+    loadCodes();
+};
+
+const codeOptions = (line) => {
+    const list = Object.values(catalog.value).map((c) => ({ value: c.code, label: `${c.code} — ${c.shrt_desc || c.nature}` }));
+    // A saved line keeps its code even if the fund's list does not carry it now.
+    return line.code && !catalog.value[line.code] ? [{ value: line.code, label: `${line.code} — ${line.nature}` }, ...list] : list;
+};
+
+// The office's active signatories; a saved receipt keeps its officer even if no longer listed.
+const officerOptions = computed(() => {
+    const names = [...new Set(props.signatories.map((n) => n.toUpperCase()))];
+    const current = (form.col_off ?? '').trim();
+    if (current && !names.includes(current.toUpperCase())) names.unshift(current);
+    return names.map((n) => ({ value: n, label: n }));
+});
+
+const describe = (line, c) => {
+    const base = c?.shrt_desc ?? '';
+    line.descript = base && is613(line.code) ? `${base} (${line.qty} cop${line.qty === 1 ? 'y' : 'ies'})` : base;
+};
+
+function pickCode(line, code) {
+    const c = catalog.value[code];
+    line.code = code;
+    line.origin = 'user';
+    if (!c) return;
+    line.nature = c.nature;
+    line.qty = 1;
+    describe(line, c);
+    if (c.price > 0) line.amount = c.price.toFixed(2);
+}
+
+function setQty(line, value) {
+    const c = catalog.value[line.code];
+    line.qty = Math.max(1, parseInt(value) || 1);
+    if (c?.price > 0) line.amount = (line.qty * c.price).toFixed(2);
+    if (c) describe(line, c);
+}
+
+const blankLine = () => ({ code: '', nature: '', descript: '', amount: '', origin: 'user', qty: 1 });
+const addLine = () => form.items.push(blankLine());
+const removeLine = (i) => form.items.splice(i, 1);
+
+const total = computed(() => form.items.reduce((sum, i) => sum + (parseFloat(i.amount) || 0), 0));
+const peso = (amount) => '₱ ' + Number(amount).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+// Participant names belong to fees that ask for them (not the 613 series, which is copies).
+const takesNames = computed(() => form.items.some((i) => catalog.value[i.code]?.need_payee && !is613(i.code)) || form.payees.length > 0);
+
+const mode = computed(() => Number(form.trans_type));
+</script>
+
+<template>
+    <form id="receipt-form" class="space-y-4" @submit.prevent="$emit('submit')">
+        <Alert v-if="Object.keys(form.errors).length" tone="danger" title="Please check the form">
+            <ul class="list-disc pl-5"><li v-for="(message, key) in form.errors" :key="key">{{ message }}</li></ul>
+        </Alert>
+
+        <Card title="Receipt Information" icon="documentText">
+            <div class="grid gap-4 md:grid-cols-2">
+                <div>
+                <TextInput id="or_no" :model-value="autoLocked ? autoNumber : form.or_no" label="OR Number" :required="!autoLocked" maxlength="10" :readonly="orNoLocked" :error="form.errors.or_no"
+                    :helper-text="orNoHelp" @update:model-value="form.or_no = $event" />
+                <Button v-if="orNoLocked" class="mt-1" variant="outline" size="sm" icon="pencil" @click="unlockOrNo">{{ issuing ? 'Type a number manually' : 'Change OR number' }}</Button>
+                <Button v-else-if="issuing" class="mt-1" variant="outline" size="sm" icon="refresh" @click="useAutomatic">Use the automatic number</Button>
+                </div>
+                <FormGroup id="or_date" label="OR Date" :error="form.errors.or_date" required>
+                    <DatePicker id="or_date" v-model="form.or_date" required :invalid="Boolean(form.errors.or_date)" />
+                </FormGroup>
+                <FormGroup id="fund_no" label="Fund" :error="form.errors.fund_no" required>
+                    <Combobox id="fund_no" :model-value="form.fund_no" :options="funds.map((f) => ({ value: f.fund_no, label: f.label }))" :placeholder="issuing ? 'Choose a fund' : null" required @update:model-value="fundChanged" />
+                </FormGroup>
+                <TextInput id="payor" v-model="form.payor" label="Payor" required maxlength="100" :error="form.errors.payor" class="uppercase" />
+                <FormGroup id="col_off" label="Collecting Officer" :error="form.errors.col_off" required>
+                    <Combobox id="col_off" v-model="form.col_off" :options="officerOptions" placeholder="Search or choose a collecting officer" required :invalid="Boolean(form.errors.col_off)" empty-text="No signatory matches" />
+                </FormGroup>
+            </div>
+        </Card>
+
+        <Card title="Payment Mode" icon="tag">
+            <div class="flex flex-wrap gap-x-6 gap-y-2">
+                <Radio v-for="m in modes" :id="`pm-${m.value}`" :key="m.value" v-model="form.trans_type" name="trans_type" :value="m.value" :label="m.label" />
+            </div>
+            <div v-if="mode !== 1" class="mt-4 grid gap-4 md:grid-cols-3">
+                <template v-if="mode === 2">
+                    <FormGroup id="chk_bank" label="Drawee Bank" :error="form.errors.chk_bank" required>
+                        <Combobox id="chk_bank" v-model="form.chk_bank" allow-custom :options="banks.map((b) => ({ value: b, label: b }))" placeholder="Search or type a bank" maxlength="10" required :invalid="Boolean(form.errors.chk_bank)" empty-text="New bank: keep typing" />
+                    </FormGroup>
+                    <TextInput id="chk_no" v-model="form.chk_no" label="Check Number" required maxlength="15" :error="form.errors.chk_no" />
+                    <FormGroup id="chk_date" label="Check Date" :error="form.errors.chk_date" required><DatePicker id="chk_date" v-model="form.chk_date" required /></FormGroup>
+                </template>
+                <template v-else-if="mode === 3">
+                    <TextInput id="mo_no" v-model="form.mo_no" label="MO Number" required maxlength="15" :error="form.errors.mo_no" />
+                    <FormGroup id="mo_date" label="MO Date" :error="form.errors.mo_date" required><DatePicker id="mo_date" v-model="form.mo_date" required /></FormGroup>
+                </template>
+                <template v-else-if="mode === 4">
+                    <TextInput id="lddap_no" v-model="form.lddap_no" label="LDDAP Number" required maxlength="30" :error="form.errors.lddap_no" />
+                    <FormGroup id="lddap_date" label="LDDAP Date" :error="form.errors.lddap_date" required><DatePicker id="lddap_date" v-model="form.lddap_date" required /></FormGroup>
+                </template>
+                <template v-else>
+                    <TextInput id="eft_source" v-model="form.eft_source" label="EFT Source" required maxlength="50" :error="form.errors.eft_source" />
+                    <TextInput id="eft_ref_no" v-model="form.eft_ref_no" label="EFT Reference Number" required maxlength="50" :error="form.errors.eft_ref_no" />
+                    <FormGroup id="eft_date" label="EFT Date" :error="form.errors.eft_date" required><DatePicker id="eft_date" v-model="form.eft_date" required /></FormGroup>
+                </template>
+            </div>
+        </Card>
+
+        <Card title="Line Items" icon="clipboard">
+            <div class="space-y-3">
+                <div v-for="(line, i) in form.items" :key="i" class="rounded-md border border-border bg-surface-muted p-3">
+                    <div class="grid gap-3 md:grid-cols-[minmax(0,2fr)_6rem_9rem_auto]">
+                        <FormGroup :id="`code-${i}`" :label="`Line ${i + 1}: Account code`">
+                            <Combobox :id="`code-${i}`" :model-value="line.code" :options="codeOptions(line)" :disabled="!form.fund_no" :placeholder="form.fund_no ? 'Search or choose an account code' : 'Choose a fund first'" empty-text="No account code matches" @update:model-value="pickCode(line, $event)" />
+                        </FormGroup>
+                        <TextInput :id="`qty-${i}`" :model-value="line.qty" type="number" label="Copies" min="1" step="1" :disabled="catalog[line.code] && !catalog[line.code].multi" @update:model-value="setQty(line, $event)" />
+                        <TextInput :id="`amt-${i}`" v-model="line.amount" type="number" label="Amount" min="0" step="0.01" required :error="form.errors[`items.${i}.amount`]" />
+                        <div class="flex items-end"><Button variant="outline" icon="trash" :aria-label="`Remove line ${i + 1}`" @click="removeLine(i)" /></div>
+                    </div>
+                    <FormGroup :id="`desc-${i}`" label="Description" class="mt-3" :error="form.errors[`items.${i}.descript`]">
+                        <Textarea :id="`desc-${i}`" v-model="line.descript" :rows="2" :maxlength="100" />
+                    </FormGroup>
+                    <Badge v-if="line.origin === 'system'" tone="info" class="mt-2">Added automatically with another fee</Badge>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <Button variant="outline" icon="plus" @click="addLine">Add line</Button>
+                    <p class="text-sm text-text-muted">Total <span class="text-lg font-semibold text-link">{{ peso(total) }}</span></p>
+                </div>
+            </div>
+        </Card>
+
+        <Card v-if="takesNames" title="Participant Names" icon="users">
+            <div class="space-y-2">
+                <div v-for="(name, i) in form.payees" :key="i" class="flex items-end gap-2">
+                    <FormGroup :id="`payee-${i}`" :label="`Participant ${i + 1}`" class="flex-1" :error="form.errors[`payees.${i}`]">
+                        <Combobox :id="`payee-${i}`" v-model="form.payees[i]" allow-custom :options="payeeNames.map((n) => ({ value: n, label: n }))" placeholder="Search or type a name" :invalid="Boolean(form.errors[`payees.${i}`])" empty-text="New name: keep typing" />
+                    </FormGroup>
+                    <Button variant="outline" icon="trash" :aria-label="`Remove participant ${i + 1}`" @click="form.payees.splice(i, 1)" />
+                </div>
+                <Button variant="outline" icon="plus" @click="form.payees.push('')">Add participant</Button>
+            </div>
+        </Card>
+    </form>
+</template>
