@@ -20,7 +20,8 @@ class ReportIndexTest extends TestCase
 
         $this->assertCount(9, $admin);
         $this->assertContains('Collections & Deposits', $admin);
-        $this->assertNotContains('Collections & Deposits', $officer);
+        $this->assertContains('Collections & Deposits', $officer);
+        $this->assertCount(9, $officer);
         $this->assertContains('Daily Collection', $officer);
     }
 

@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\OfficeFunds;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 /**
@@ -204,6 +205,40 @@ class OfficeIsolationTest extends TestCase
 
         $form = $this->actingAs($alt)->get('/or/create')->viewData('page')['props']['issue'];
         $this->assertSame(['REY UY'], $form['signatories']);
+    }
+
+    public function test_an_or_range_another_office_already_holds_is_refused_naming_that_office(): void
+    {
+        $this->range($this->samar, '0001');
+        $admin = User::factory()->administrator()->create(['office_id' => $this->leyte]);
+
+        $this->actingAs($admin)->post('/maintenance/or-ranges', ['range_start' => '0050', 'range_end' => '0120'])
+            ->assertSessionHasErrors('range_start');
+        $this->assertStringContainsString('Samar', session('errors')->first('range_start'));
+        $this->assertSame(0, DB::table('or_number_ranges')->where('office_id', $this->leyte)->count());
+
+        $this->actingAs($admin)->post('/maintenance/or-ranges', ['range_start' => '0200', 'range_end' => '0300'])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post('/maintenance/or-ranges', ['range_start' => '0250', 'range_end' => '0260'])
+            ->assertSessionHasErrors('range_start');
+        $this->assertStringContainsString('your own range', session('errors')->first('range_start'));
+    }
+
+    public function test_signatories_sync_from_imis_only_for_the_signed_in_offices(): void
+    {
+        DB::table('offices')->where('id', $this->leyte)->update(['imis_code' => 'LFO']);
+        config(['services.imis.api_url' => 'http://imis.test/api/v1/urrs', 'services.imis.api_token' => 'tok']);
+        Http::fake(['imis.test/*' => Http::response(['data' => [['id' => 5, 'name' => 'Ana Cruz', 'position' => 'Cashier II']]])]);
+        $admin = User::factory()->administrator()->create(['office_id' => $this->leyte]);
+
+        $this->actingAs($admin)->post('/maintenance/signatories/sync')->assertSessionHas('status');
+        $this->actingAs($admin)->post('/maintenance/signatories/sync')->assertSessionHas('status');
+
+        $rows = DB::table('signatories')->get();
+        $this->assertCount(1, $rows);
+        $this->assertSame('ANA CRUZ', $rows[0]->signat_name);
+        $this->assertSame($this->leyte, $rows[0]->office_id);
+        $this->assertSame(0, (int) $rows[0]->is_bonded);
+        Http::assertSent(fn ($r) => str_contains($r->url(), 'office_code=LFO'));
     }
 
     public function test_the_signed_in_position_hides_its_parenthetical_title(): void

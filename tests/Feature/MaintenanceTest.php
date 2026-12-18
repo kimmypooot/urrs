@@ -40,9 +40,14 @@ class MaintenanceTest extends TestCase
     {
         $this->actingAs(User::factory()->create());
 
-        foreach (['/maintenance/funds', '/maintenance/codes', '/maintenance/fees', '/maintenance/signatories', '/maintenance/or-ranges', '/maintenance/classifications', '/office', '/settings'] as $url) {
+        foreach (['/maintenance/funds', '/maintenance/codes', '/maintenance/fees', '/maintenance/signatories', '/maintenance/classifications', '/office', '/settings'] as $url) {
             $this->get($url)->assertForbidden();
         }
+    }
+
+    public function test_an_officer_manages_the_or_ranges_they_hold(): void
+    {
+        $this->actingAs(User::factory()->create())->get('/maintenance/or-ranges')->assertOk();
     }
 
     public function test_every_page_renders_for_an_administrator(): void
@@ -171,7 +176,7 @@ class MaintenanceTest extends TestCase
         foreach (['0005', '0006'] as $no) {
             OrHeader::forceCreate(['or_no' => $no, 'or_date' => '2026-01-02', 'or_date_original' => '2026-01-02', 'payor' => 'X', 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'total' => 1, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T']);
         }
-        $this->post('/maintenance/or-ranges', ['range_start' => '0001', 'range_end' => '0050'])->assertSessionHasNoErrors();
+        $this->post('/maintenance/or-ranges', ['range_start' => '0001', 'range_end' => '0004'])->assertSessionHasNoErrors();
         $this->post('/maintenance/or-ranges', ['range_start' => '0005', 'range_end' => '0050'])->assertSessionHas('status');
 
         $this->assertSame(1, DB::table('or_number_ranges')->where('is_active', 1)->count());

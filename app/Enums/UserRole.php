@@ -48,7 +48,7 @@ enum UserRole: string
             self::CollectingOfficer, self::AlternateCashier => [
                 Permission::OrIssue, Permission::OrCancel, Permission::OrDelete, Permission::OrEdit,
                 Permission::ReportDaily, Permission::ReportAnalysis, Permission::ReportDetailed,
-                Permission::ReportSummary, Permission::ReportDcar,
+                Permission::ReportSummary, Permission::ReportRaaf, Permission::ReportFundRemittance, Permission::ReportDcar, Permission::Deposits, Permission::OrRanges,
                 Permission::DocManual, Permission::DocWhatsNew,
             ],
         };

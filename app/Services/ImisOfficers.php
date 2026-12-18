@@ -42,6 +42,15 @@ final class ImisOfficers
         return $this->call('get', 'users');
     }
 
+    /** Everyone active in one office, by its IMIS unit code.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function officeStaff(string $officeCode): array
+    {
+        return $this->call('get', 'staff', ['office_code' => $officeCode])['data'];
+    }
+
     /** @return list<array<string, mixed>> */
     public function staff(string $search): array
     {

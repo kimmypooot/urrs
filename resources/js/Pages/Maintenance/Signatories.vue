@@ -1,7 +1,7 @@
 <script setup>
 import Checkbox from '@cscro8/ui/Components/Forms/Checkbox.vue';
 import { computed, ref } from 'vue';
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, router, useForm } from '@inertiajs/vue3';
 import Combobox from '@cscro8/ui/Components/Forms/Combobox.vue';
 import TextInput from '@cscro8/ui/Components/Forms/TextInput.vue';
 import ActionButton from '@cscro8/ui/Components/UI/ActionButton.vue';
@@ -44,6 +44,7 @@ const remove = async (row) => {
 const columns = [
     { key: 'signat_name', label: 'Name' },
     { key: 'designation', label: 'Designation' },
+    { key: 'imis_user_id', label: 'Source', value: (row) => (row.imis_user_id ? 'IMIS' : 'Typed in') },
     { key: 'is_bonded', label: 'Bonded', value: (row) => (row.is_bonded ? 'Yes' : 'No') },
     { key: 'actions', label: '', sortable: false, export: false, align: 'center', width: '6rem' },
 ];
@@ -54,6 +55,7 @@ const columns = [
 
     <PageHeader title="Signatories" description="The people reports are prepared and approved by." :breadcrumbs="[{ label: 'Home', href: '/dashboard' }, { label: 'Maintenance' }, { label: 'Signatories' }]">
         <template #actions>
+            <Button variant="outline" icon="refresh" @click="router.post('/maintenance/signatories/sync', {}, { preserveScroll: true })">Sync from IMIS</Button>
             <Button icon="plus" @click="open()">Add signatory</Button>
         </template>
     </PageHeader>

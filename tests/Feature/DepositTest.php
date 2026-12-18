@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\UserRole;
 use App\Models\Fund;
 use App\Models\OrHeader;
 use App\Models\User;
@@ -35,9 +36,11 @@ class DepositTest extends TestCase
         return $over + ['collection_date' => '2026-07-01', 'fund_no' => '01', 'deposit_date' => '2026-07-02', 'mode_code' => 'CASH', 'amount' => '300.00'];
     }
 
-    public function test_an_officer_cannot_use_deposits(): void
+    public function test_a_collecting_officer_uses_deposits_but_a_regional_viewer_cannot(): void
     {
-        $this->actingAs(User::factory()->create());
+        $this->actingAs(User::factory()->create())->get('/deposits')->assertOk();
+
+        $this->actingAs(User::factory()->create(['role' => UserRole::RegionalViewer]));
 
         $this->get('/deposits')->assertForbidden();
         $this->post('/deposits', $this->deposit())->assertForbidden();

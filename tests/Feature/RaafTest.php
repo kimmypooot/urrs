@@ -113,9 +113,9 @@ class RaafTest extends TestCase
         $this->assertSame('second', $props['form']['remarks']);
     }
 
-    public function test_a_collecting_officer_cannot_open_it(): void
+    public function test_a_collecting_officer_can_open_it(): void
     {
-        $this->actingAs(User::factory()->create())->get('/reports/raaf')->assertForbidden();
+        $this->actingAs(User::factory()->create())->get('/reports/raaf')->assertOk();
     }
 
     public function test_a_bad_period_or_unknown_signatory_is_refused(): void

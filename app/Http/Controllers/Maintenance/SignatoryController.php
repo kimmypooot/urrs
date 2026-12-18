@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Maintenance;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditEntry;
+use App\Services\ImisOfficers;
 use App\Support\OfficeScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,7 +18,7 @@ class SignatoryController extends Controller
     public function index(): Response
     {
         return Inertia::render('Maintenance/Signatories', [
-            'signatories' => OfficeScope::own('signatories')->where('is_active', 1)->orderBy('signat_name')->get(['id', 'signat_name', 'designation', 'is_bonded']),
+            'signatories' => OfficeScope::own('signatories')->where('is_active', 1)->orderBy('signat_name')->get(['id', 'signat_name', 'designation', 'is_bonded', 'imis_user_id']),
             'defaults' => [
                 'prepared_by' => (string) DB::table('settings')->where('setting_key', OfficeScope::settingKey('signatory_prepared_by'))->value('setting_value'),
                 'approved_by' => (string) DB::table('settings')->where('setting_key', OfficeScope::settingKey('signatory_approved_by'))->value('setting_value'),
@@ -32,6 +33,45 @@ class SignatoryController extends Controller
         AuditEntry::record('record_add', 'signatories', null, null, $data, $request->user()->username);
 
         return back()->with('status', 'Signatory added.');
+    }
+
+    /**
+     * Pull the people of this office from IMIS: names and positions come from there, so only this office's own
+     * staff are listed. A new person starts as not bonded; the office ticks the ones who are.
+     */
+    public function sync(Request $request, ImisOfficers $imis): RedirectResponse
+    {
+        $officeId = OfficeScope::ownerId();
+        $code = $officeId ? DB::table('offices')->where('id', $officeId)->value('imis_code') : null;
+        if (! $code) {
+            return back()->with('error', 'Your account is not placed in an office that has an IMIS code, so there is nobody to pull.');
+        }
+
+        try {
+            $staff = $imis->officeStaff($code);
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        $added = $updated = 0;
+        DB::transaction(function () use ($staff, $officeId, &$added, &$updated) {
+            foreach ($staff as $person) {
+                $name = mb_strtoupper(trim((string) $person['name']));
+                $fields = ['signat_name' => $name, 'designation' => trim((string) $person['position']) ?: 'N/A', 'imis_user_id' => $person['id'], 'is_active' => 1];
+                $row = OfficeScope::own('signatories')->where('imis_user_id', $person['id'])->first()
+                    ?? OfficeScope::own('signatories')->whereNull('imis_user_id')->whereRaw('UPPER(TRIM(signat_name)) = ?', [$name])->first();
+                if ($row) {
+                    OfficeScope::own('signatories')->where('id', $row->id)->update($fields);
+                    $updated++;
+                } else {
+                    DB::table('signatories')->insert($fields + ['is_bonded' => 0, 'office_id' => $officeId]);
+                    $added++;
+                }
+            }
+        });
+        AuditEntry::record('record_edit', 'signatories', 'imis_sync', null, ['added' => $added, 'updated' => $updated], $request->user()->username);
+
+        return back()->with('status', "Signatories synced from IMIS: {$added} added, {$updated} updated. Tick Bonded on the collecting officers.");
     }
 
     public function update(Request $request, int $signatory): RedirectResponse

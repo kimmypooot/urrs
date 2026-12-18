@@ -52,6 +52,11 @@ class OrRangeController extends Controller
         $source = $data['source'] ?? 'receipt';
         $received = $data['received_date'] ?? now()->toDateString();
 
+        // An OR number belongs to one booklet, issued to one office: refuse a range any office already holds.
+        if ($clash = $this->clash($start, $end)) {
+            return back()->withErrors(['range_start' => $clash]);
+        }
+
         $result = DB::transaction(function () use ($start, $end, $received, $source, $by) {
             OfficeScope::own('or_number_ranges')->update(['is_active' => 0]);
             $id = OfficeScope::own('or_number_ranges')->insertGetId([
@@ -67,6 +72,22 @@ class OrRangeController extends Controller
         $next = $result['next'] ?? $start;
 
         return back()->with('status', 'OR number range set. New range is now active.'.($result['skipped'] > 0 ? " Skipped {$result['skipped']} already-issued number(s)." : '')." Next OR: {$next}.");
+    }
+
+    /** Says which office already holds numbers in this range, or null when it is free. */
+    private function clash(string $start, ?string $end): ?string
+    {
+        $taken = DB::table('or_number_ranges as r')->leftJoin('offices as o', 'o.id', '=', 'r.office_id')
+            ->get(['r.range_start', 'r.range_end', 'r.office_id', 'o.office_name'])
+            ->first(fn ($r) => OrNumberRange::overlaps($start, $end, $r->range_start, $r->range_end));
+        if (! $taken) {
+            return null;
+        }
+        $span = trim($taken->range_start).($taken->range_end ? ' to '.trim($taken->range_end) : ' onward');
+
+        return $taken->office_id === OfficeScope::ownerId()
+            ? "These OR numbers already exist in your own range {$span}."
+            : 'These OR numbers already exist: '.($taken->office_name ?? 'another office')." was issued the range {$span}. Each OR number is issued to one office only.";
     }
 
     public function activate(Request $request, int $range): RedirectResponse

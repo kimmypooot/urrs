@@ -27,7 +27,7 @@ class DashboardTest extends TestCase
             ->pluck('group')->filter()->values()->all();
 
         $this->assertSame(['Reports', 'Maintenance', 'Import & Export', 'Administration', 'Documentation'], $groups($admin));
-        $this->assertSame(['Reports', 'Documentation'], $groups($officer));
+        $this->assertSame(['Reports', 'Maintenance', 'Documentation'], $groups($officer));
         $this->assertTrue(collect($this->actingAs($officer)->get('/dashboard')->viewData('page')['props']['navigation'])->contains('label', 'Official Receipts'));
     }
 

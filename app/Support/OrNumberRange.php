@@ -25,6 +25,14 @@ final class OrNumberRange
         return strcmp($a, $b);
     }
 
+    /** Whether two ranges share a number; a blank end means the range has no upper limit. */
+    public static function overlaps(string $startA, ?string $endA, string $startB, ?string $endB): bool
+    {
+        $open = fn (?string $end) => $end === null || trim($end) === '';
+
+        return ($open($endB) || self::cmp(trim($startA), trim($endB)) <= 0) && ($open($endA) || self::cmp(trim($startB), trim($endA)) <= 0);
+    }
+
     public static function inRange(string $no, string $start, ?string $end): bool
     {
         [$no, $start] = [trim($no), trim($start)];

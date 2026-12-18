@@ -178,6 +178,7 @@ Route::middleware('auth')->group(function () {
         Route::middleware('can:maintenance.signatories')->group(function () {
             Route::get('/signatories', [SignatoryController::class, 'index'])->name('signatories');
             Route::post('/signatories', [SignatoryController::class, 'store'])->name('signatories.store');
+            Route::post('/signatories/sync', [SignatoryController::class, 'sync'])->name('signatories.sync');
             Route::post('/signatories/defaults', [SignatoryController::class, 'defaults'])->name('signatories.defaults');
             Route::put('/signatories/{signatory}', [SignatoryController::class, 'update'])->whereNumber('signatory')->name('signatories.update');
             Route::delete('/signatories/{signatory}', [SignatoryController::class, 'destroy'])->whereNumber('signatory')->name('signatories.destroy');

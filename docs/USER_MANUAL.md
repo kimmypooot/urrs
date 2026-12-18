@@ -853,7 +853,7 @@ Permissions within each group are assigned independently. Grant only the permiss
 
 | Role | What it can do |
 |------|----------------|
-| **Collecting Officer** | Issues receipts for **their own office only**, and reads that office's reports. Someone with no office cannot issue. |
+| **Collecting Officer** | Issues, edits and cancels receipts for **their own office only**; runs every monthly report (including Collections & Deposits, Fund Remittance, RAAF and the Cash Book); records deposits; and keeps the office's OR number ranges, since they know which booklets are on hand. Someone with no office cannot issue. |
 | **Alternate Cashier** | A colleague designated to issue receipts for their own office while the collecting officer is away. Same access as a Collecting Officer, but cannot be named as the collecting officer on a receipt: the name must be a bonded signatory (section 9.3). The receipt and the Audit Log still record who actually issued it. Remove the role in IMIS (or on the Collecting Officers page) when the officer returns. |
 | **Regional Viewer** | Reads the receipts and reports of **every office**, and can narrow by office. Cannot issue or change anything. |
 | **Administrator** | The developer or focal person. Not tied to an office: sees every office, manages offices, officers, funds, codes and fees. Office checks (such as "Not in URRS") are never shown for administrators. |
