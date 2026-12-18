@@ -1,4 +1,6 @@
 <script setup>
+import SignedBy from '@/Components/Reports/SignedBy.vue';
+import { signedBy } from '@/Utils/signedBy';
 import { ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import PageHeader from '@cscro8/ui/Components/UI/PageHeader.vue';
@@ -29,7 +31,7 @@ const props = defineProps({
 const range = ref({ from: props.from, to: props.to });
 const view = () => router.get('/reports/collection', { date_from: range.value.from, date_to: range.value.to });
 
-const query = () => new URLSearchParams({ date_from: props.from, date_to: props.to });
+const query = () => new URLSearchParams({ date_from: props.from, date_to: props.to }) + signedBy();
 const money = (n) => Number(n).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const dayLabel = (iso) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) : '');
 const longDate = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: '2-digit', weekday: 'long' }).replace(/^(\w+), (.+)$/, '$2 ($1)');
@@ -45,6 +47,8 @@ const longDate = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US'
             </template>
         </template>
     </PageHeader>
+
+    <SignedBy />
 
     <Card class="mb-4">
         <form class="flex flex-wrap items-end gap-3" @submit.prevent="view">

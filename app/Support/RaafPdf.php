@@ -204,9 +204,16 @@ final class RaafPdf
             $pdf->Cell($half * 0.4, 6, '_______________', 0, 1, 'C');
             $pdf->SetX($x);
             $pdf->SetFont('', 9);
-            $pdf->Cell($half * 0.6, 5, $who['designation'] ?? $fallback, 0, 0, 'C');
+            [$post, $title] = SimplePdf::splitDesignation($who['designation'] ?? $fallback);
+            $line = $title ? $pdf->TightLine() : 5;
+            $pdf->Cell($half * 0.6, $line, $post, 0, 0, 'C');
             $pdf->SetFont('I', 9);
-            $pdf->Cell($half * 0.4, 5, 'Date', 0, 1, 'C');
+            $pdf->Cell($half * 0.4, $line, 'Date', 0, 1, 'C');
+            if ($title) {
+                $pdf->SetX($x);
+                $pdf->SetFont('', 9);
+                $pdf->Cell($half * 0.6, $line, $title, 0, 1, 'C');
+            }
         }
 
         $pdf->SetXY($x0, $blockY + $blockH);

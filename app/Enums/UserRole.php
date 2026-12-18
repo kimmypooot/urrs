@@ -45,7 +45,9 @@ enum UserRole: string
                 Permission::ReportSummary, Permission::ReportRaaf, Permission::ReportFundRemittance, Permission::ReportDcar,
                 Permission::DocManual, Permission::DocWhatsNew,
             ],
-            self::CollectingOfficer, self::AlternateCashier => [
+            // The collecting officer also keeps the office's signatories (who is bonded); an Alternate Cashier does not, so cannot make themselves bonded.
+            self::CollectingOfficer => [...self::AlternateCashier->permissions(), Permission::Signatories],
+            self::AlternateCashier => [
                 Permission::OrIssue, Permission::OrCancel, Permission::OrDelete, Permission::OrEdit,
                 Permission::ReportDaily, Permission::ReportAnalysis, Permission::ReportDetailed,
                 Permission::ReportSummary, Permission::ReportRaaf, Permission::ReportFundRemittance, Permission::ReportDcar, Permission::Deposits, Permission::OrRanges,

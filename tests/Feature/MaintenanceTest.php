@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\UserRole;
 use App\Models\AuditEntry;
 use App\Models\Fund;
 use App\Models\OrHeader;
@@ -40,9 +41,15 @@ class MaintenanceTest extends TestCase
     {
         $this->actingAs(User::factory()->create());
 
-        foreach (['/maintenance/funds', '/maintenance/codes', '/maintenance/fees', '/maintenance/signatories', '/maintenance/classifications', '/office', '/settings'] as $url) {
+        foreach (['/maintenance/funds', '/maintenance/codes', '/maintenance/fees', '/maintenance/classifications', '/office', '/settings'] as $url) {
             $this->get($url)->assertForbidden();
         }
+    }
+
+    public function test_the_collecting_officer_keeps_signatories_but_an_alternate_cashier_cannot(): void
+    {
+        $this->actingAs(User::factory()->create())->get('/maintenance/signatories')->assertOk();
+        $this->actingAs(User::factory()->create(['role' => UserRole::AlternateCashier]))->get('/maintenance/signatories')->assertForbidden();
     }
 
     public function test_an_officer_manages_the_or_ranges_they_hold(): void

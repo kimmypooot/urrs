@@ -45,6 +45,7 @@ const columns = [
     { key: 'signat_name', label: 'Name' },
     { key: 'designation', label: 'Designation' },
     { key: 'imis_user_id', label: 'Source', value: (row) => (row.imis_user_id ? 'IMIS' : 'Typed in') },
+    { key: 'is_head', label: 'Office head', value: (row) => (row.is_head ? 'Yes' : '') },
     { key: 'is_bonded', label: 'Bonded', value: (row) => (row.is_bonded ? 'Yes' : 'No') },
     { key: 'actions', label: '', sortable: false, export: false, align: 'center', width: '6rem' },
 ];

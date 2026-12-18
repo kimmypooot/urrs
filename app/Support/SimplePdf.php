@@ -312,6 +312,49 @@ class SimplePdf
         $this->y = $y;
     }
 
+    /**
+     * "Senior Personnel Specialist (Senior Human Resource Specialist)" as ["Senior Personnel Specialist", "(Senior Human Resource Specialist)"]:
+     * the parenthetical title goes on its own line under the position. Without one, the second part is null.
+     *
+     * @return array{0: string, 1: ?string}
+     */
+    public static function splitDesignation(string $text): array
+    {
+        $text = trim($text);
+
+        return preg_match('/^(.+?)\s*(\([^()]+\))$/u', $text, $m) ? [$m[1], $m[2]] : [$text, null];
+    }
+
+    /**
+     * Designations side by side under their names, each centred in its own width: the position on one row and, when
+     * someone has a parenthetical title, that title on the row below. Leaves the pen at the start of the next line.
+     *
+     * @param  list<array{0: float, 1: string}>  $cells  width and text of each
+     */
+    /** The height of one line of the current font with no extra leading, for lines that belong together. */
+    public function TightLine(): float
+    {
+        return $this->fontSize / self::MM2PT;
+    }
+
+    public function DesignationRow(array $cells, float $h): void
+    {
+        $parts = array_map(fn (array $c) => self::splitDesignation($c[1]), $cells);
+        $last = count($cells) - 1;
+        // The two lines of one title sit together, with no gap between them.
+        if (array_filter(array_column($parts, 1))) {
+            $h = $this->TightLine();
+        }
+        foreach ($cells as $i => [$w]) {
+            $this->Cell($w, $h, $parts[$i][0], 0, $i === $last ? 1 : 0, 'C');
+        }
+        if (array_filter(array_column($parts, 1))) {
+            foreach ($cells as $i => [$w]) {
+                $this->Cell($w, $h, $parts[$i][1] ?? '', 0, $i === $last ? 1 : 0, 'C');
+            }
+        }
+    }
+
     public function Ln(float $h = 0): void
     {
         $this->y += ($h > 0) ? $h : ($this->fontSize / self::MM2PT * 1.2);

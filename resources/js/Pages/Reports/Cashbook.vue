@@ -1,4 +1,6 @@
 <script setup>
+import SignedBy from '@/Components/Reports/SignedBy.vue';
+import { signedBy } from '@/Utils/signedBy';
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import PageHeader from '@cscro8/ui/Components/UI/PageHeader.vue';
@@ -34,7 +36,7 @@ const view = () => router.get('/reports/cashbook', { date_from: filter.value.fro
 const query = () => {
     const q = new URLSearchParams({ date_from: props.from, date_to: props.to });
     if (props.fundNo) q.set('fund_no', props.fundNo);
-    return q;
+    return q.toString() + signedBy();
 };
 const money = (n) => Number(n).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const shortDate = (iso) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).replace(/^(\w+)/, '$1.') : '');
@@ -51,6 +53,8 @@ const longDate = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US'
             </template>
         </template>
     </PageHeader>
+
+    <SignedBy />
 
     <Card class="mb-4">
         <form class="flex flex-wrap items-end gap-3" @submit.prevent="view">

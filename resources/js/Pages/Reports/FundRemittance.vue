@@ -1,4 +1,6 @@
 <script setup>
+import SignedBy from '@/Components/Reports/SignedBy.vue';
+import { signedBy } from '@/Utils/signedBy';
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import PageHeader from '@cscro8/ui/Components/UI/PageHeader.vue';
@@ -30,7 +32,7 @@ const props = defineProps({
 
 const range = ref({ from: props.from, to: props.to });
 const view = () => router.get('/reports/fund-remittance', { date_from: range.value.from, date_to: range.value.to });
-const query = computed(() => new URLSearchParams({ date_from: props.from, date_to: props.to }));
+const query = computed(() => new URLSearchParams({ date_from: props.from, date_to: props.to }) + signedBy());
 
 const money = (n) => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const longDate = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
@@ -54,6 +56,8 @@ const funds = computed(() => [
             </template>
         </template>
     </PageHeader>
+
+    <SignedBy />
 
     <Card class="mb-4">
         <form class="flex flex-wrap items-end gap-3" @submit.prevent="view">

@@ -283,7 +283,13 @@ Code', 1, 'C', true);
                 $pdf->SetFont('', 8);
                 $pdf->SetX($sig1X);
                 $pdf->Cell($wHalf, $lineH, '', 0, 0);
-                $pdf->Cell($wHalf, $lineH, $preparedDesig, 0, 1, 'C');
+                [$preparedPost, $preparedTitle] = SimplePdf::splitDesignation($preparedDesig);
+                $pdf->Cell($wHalf, $preparedTitle ? $pdf->TightLine() : $lineH, $preparedPost, 0, 1, 'C');
+                if ($preparedTitle) {
+                    $pdf->SetX($sig1X);
+                    $pdf->Cell($wHalf, $pdf->TightLine(), '', 0, 0);
+                    $pdf->Cell($wHalf, $pdf->TightLine(), $preparedTitle, 0, 1, 'C');
+                }
 
                 // Gap Sig1 → Sig2: 7.66mm
                 $pdf->Ln(7.66);
@@ -296,8 +302,15 @@ Code', 1, 'C', true);
 
                 $pdf->SetFont('', 8);
                 $pdf->SetX($sigX);
-                $pdf->Cell($wHalf, $lineH, $approvedDesig, 0, 0, 'C');
-                $pdf->Cell($wHalf, $lineH, '', 0, 1);
+                [$approvedPost, $approvedTitle] = SimplePdf::splitDesignation($approvedDesig);
+                $tight = $approvedTitle ? $pdf->TightLine() : $lineH;
+                $pdf->Cell($wHalf, $tight, $approvedPost, 0, 0, 'C');
+                $pdf->Cell($wHalf, $tight, '', 0, 1);
+                if ($approvedTitle) {
+                    $pdf->SetX($sigX);
+                    $pdf->Cell($wHalf, $tight, $approvedTitle, 0, 0, 'C');
+                    $pdf->Cell($wHalf, $tight, '', 0, 1);
+                }
             }
 
             // Footer

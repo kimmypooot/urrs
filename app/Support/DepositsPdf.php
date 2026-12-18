@@ -516,8 +516,7 @@ final class DepositsPdf
                 strtoupper($approvedName ?: '____________________________'), 0, 1, 'C');
 
             $pdf->SetFont('I', 8);
-            $pdf->Cell($half, 4.5, $preparedDesig ?: 'Prepared By', 0, 0, 'C');
-            $pdf->Cell($half, 4.5, $approvedDesig ?: 'Approving Officer', 0, 1, 'C');
+            $pdf->DesignationRow([[$half, $preparedDesig ?: 'Prepared By'], [$half, $approvedDesig ?: 'Approving Officer']], 4.5);
 
             $pdf->SetDrawColor(0, 0, 0);
             $pdf->SetLineWidth(0.2);

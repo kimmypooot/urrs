@@ -1,4 +1,6 @@
 <script setup>
+import SignedBy from '@/Components/Reports/SignedBy.vue';
+import { signedBy } from '@/Utils/signedBy';
 import { computed, ref } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import DatePicker from '@cscro8/ui/Components/Forms/DatePicker.vue';
@@ -43,7 +45,7 @@ const varClass = (v) => (v > 0.004 ? 'text-danger-fg' : v < -0.004 ? 'text-warni
 
 const filter = useForm({ from: props.filters.from, to: props.filters.to, fund_no: props.filters.fund_no });
 const apply = () => router.get('/deposits', { from: filter.from, to: filter.to, fund_no: filter.fund_no || undefined }, { preserveState: true });
-const query = computed(() => new URLSearchParams(Object.entries({ from: props.filters.from, to: props.filters.to, fund_no: props.filters.fund_no }).filter(([, v]) => v)).toString());
+const query = computed(() => new URLSearchParams(Object.entries({ from: props.filters.from, to: props.filters.to, fund_no: props.filters.fund_no }).filter(([, v]) => v)).toString() + signedBy());
 const fundOptions = computed(() => [{ value: '', label: 'All Funds' }, ...props.funds.map((f) => ({ value: f.fund_no, label: `${f.fund_no} — ${f.fund_desc}` }))]);
 const modeOptions = computed(() => props.modes.map((m) => ({ value: m.code, label: m.label })));
 
@@ -92,6 +94,8 @@ const saveRemark = (clear = false) => {
             <Button variant="success" icon="download" :href="`/deposits/csv?${query}`" external>CSV</Button>
         </template>
     </PageHeader>
+
+    <SignedBy />
 
     <Card class="mb-4">
         <form class="grid items-end gap-3 md:grid-cols-[1fr_1fr_2fr_auto]" @submit.prevent="apply">

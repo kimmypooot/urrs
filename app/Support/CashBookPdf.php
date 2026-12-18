@@ -100,7 +100,11 @@ final class CashBookPdf
         $pdf->Cell($wL, 3.5, '(Name of officer)', 0, 0, 'L');
         $pdf->SetXY($lm + $wL, $yOff);
         $pdf->SetFont('', 8.5);
-        $pdf->Cell($wC, 4.5, $d['officerDesig'], 0, 2, 'C');
+        [$post, $title] = SimplePdf::splitDesignation($d['officerDesig']);
+        $pdf->Cell($wC, $title ? $pdf->TightLine() : 4.5, $post, 0, 2, 'C');
+        if ($title) {
+            $pdf->Cell($wC, $pdf->TightLine(), $title, 0, 2, 'C');
+        }
         $pdf->SetFont('I', 7);
         $pdf->Cell($wC, 3.5, '(Official designation)', 0, 0, 'C');
         $pdf->SetXY($lm + $wL + $wC, $yOff);

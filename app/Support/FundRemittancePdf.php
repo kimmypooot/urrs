@@ -118,8 +118,7 @@ final class FundRemittancePdf
         $pdf->Cell($w, 5, $this->d['prepared']['name'] ?: '________________________________', 0, 0, 'C');
         $pdf->Cell($w, 5, $this->d['approved']['name'] ?: '________________________________', 0, 1, 'C');
         $pdf->SetFont('', 9);
-        $pdf->Cell($w, 5, $this->d['prepared']['designation'], 0, 0, 'C');
-        $pdf->Cell($w, 5, $this->d['approved']['designation'], 0, 1, 'C');
+        $pdf->DesignationRow([[$w, $this->d['prepared']['designation']], [$w, $this->d['approved']['designation']]], 5);
     }
 
     private function footer(): void

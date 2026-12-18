@@ -1,4 +1,6 @@
 <script setup>
+import SignedBy from '@/Components/Reports/SignedBy.vue';
+import { signedBy } from '@/Utils/signedBy';
 import { computed, ref } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
 import PageHeader from '@cscro8/ui/Components/UI/PageHeader.vue';
@@ -85,7 +87,7 @@ const pdf = () => {
         for (const [k, v] of Object.entries(row)) if (n(v) > 0) query.set(`counts[${fund}][${k}]`, v);
     }
     if (form.remarks) query.set('remarks', form.remarks);
-    window.open(`/reports/dcar/pdf?${query}`, '_blank', 'noopener');
+    window.open(`/reports/dcar/pdf?${query}${signedBy()}`, '_blank', 'noopener');
 };
 
 const longDate = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
@@ -99,6 +101,8 @@ const longDate = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US'
             <Button variant="danger" icon="documentText" @click="pdf">Download PDF</Button>
         </template>
     </PageHeader>
+
+    <SignedBy />
 
     <Card class="mb-4">
         <form class="flex flex-wrap items-end gap-3" @submit.prevent="view">

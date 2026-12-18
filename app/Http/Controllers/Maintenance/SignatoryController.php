@@ -18,7 +18,7 @@ class SignatoryController extends Controller
     public function index(): Response
     {
         return Inertia::render('Maintenance/Signatories', [
-            'signatories' => OfficeScope::own('signatories')->where('is_active', 1)->orderBy('signat_name')->get(['id', 'signat_name', 'designation', 'is_bonded', 'imis_user_id']),
+            'signatories' => OfficeScope::own('signatories')->where('is_active', 1)->orderBy('signat_name')->get(['id', 'signat_name', 'designation', 'is_bonded', 'is_head', 'imis_user_id']),
             'defaults' => [
                 'prepared_by' => (string) DB::table('settings')->where('setting_key', OfficeScope::settingKey('signatory_prepared_by'))->value('setting_value'),
                 'approved_by' => (string) DB::table('settings')->where('setting_key', OfficeScope::settingKey('signatory_approved_by'))->value('setting_value'),
@@ -55,9 +55,10 @@ class SignatoryController extends Controller
 
         $added = $updated = 0;
         DB::transaction(function () use ($staff, $officeId, &$added, &$updated) {
+            OfficeScope::own('signatories')->update(['is_head' => 0]);
             foreach ($staff as $person) {
                 $name = mb_strtoupper(trim((string) $person['name']));
-                $fields = ['signat_name' => $name, 'designation' => trim((string) $person['position']) ?: 'N/A', 'imis_user_id' => $person['id'], 'is_active' => 1];
+                $fields = ['signat_name' => $name, 'designation' => (trim((string) $person['position']) ?: 'N/A').(($person['head_capacity'] ?? null) ? ' ('.$person['head_capacity'].')' : ''), 'imis_user_id' => $person['id'], 'is_active' => 1, 'is_head' => (int) ($person['is_head'] ?? false)];
                 $row = OfficeScope::own('signatories')->where('imis_user_id', $person['id'])->first()
                     ?? OfficeScope::own('signatories')->whereNull('imis_user_id')->whereRaw('UPPER(TRIM(signat_name)) = ?', [$name])->first();
                 if ($row) {

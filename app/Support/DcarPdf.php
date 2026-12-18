@@ -292,8 +292,7 @@ final class DcarPdf
         $pdf->Cell($wSig, 5, $preparedName, 0, 0, 'C');
         $pdf->Cell($wSig, 5, $approvedName, 0, 1, 'C');
         $pdf->SetFont('', 8.5);
-        $pdf->Cell($wSig, 5, $preparedDesig, 0, 0, 'C');
-        $pdf->Cell($wSig, 5, $approvedDesig, 0, 1, 'C');
+        $pdf->DesignationRow([[$wSig, $preparedDesig], [$wSig, $approvedDesig]], 5);
 
         // Footer
         $pdf->SetY(-16);

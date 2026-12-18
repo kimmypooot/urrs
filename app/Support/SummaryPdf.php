@@ -112,8 +112,7 @@ final class SummaryPdf
             $pdf->Cell($wSig, 5, $d['preparedName'], 0, 0, 'C');
             $pdf->Cell($wSig, 5, $d['approvedName'], 0, 1, 'C');
             $pdf->SetFont('', 8.5);
-            $pdf->Cell($wSig, 5, $d['preparedDesig'], 0, 0, 'C');
-            $pdf->Cell($wSig, 5, $d['approvedDesig'], 0, 1, 'C');
+            $pdf->DesignationRow([[$wSig, $d['preparedDesig']], [$wSig, $d['approvedDesig']]], 5);
 
         }
 

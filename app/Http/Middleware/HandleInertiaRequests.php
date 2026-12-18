@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\Reports\Signatories;
 use App\Support\Navigation;
 use App\Support\OfficeScope;
 use App\Support\Security\SessionLimits;
@@ -50,6 +51,9 @@ class HandleInertiaRequests extends Middleware
                 'offices' => DB::table('offices')->where('is_deleted', 0)->orderBy('office_name')->get(['id', 'office_name'])
                     ->map(fn ($o) => ['value' => $o->id, 'label' => $o->office_name])->all(),
             ] : null,
+            // Who prepared and approved the report being generated: only the report pages need it.
+            'reportSigners' => fn () => $user && $request->isMethod('GET') && ($request->is('reports/*') || $request->is('deposits'))
+                ? Signatories::forPickers() : null,
             'imisUrl' => config('services.imis.portal_url'),
             'flash' => [
                 'error' => fn () => $request->session()->get('error'),

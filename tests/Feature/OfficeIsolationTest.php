@@ -227,18 +227,58 @@ class OfficeIsolationTest extends TestCase
     {
         DB::table('offices')->where('id', $this->leyte)->update(['imis_code' => 'LFO']);
         config(['services.imis.api_url' => 'http://imis.test/api/v1/urrs', 'services.imis.api_token' => 'tok']);
-        Http::fake(['imis.test/*' => Http::response(['data' => [['id' => 5, 'name' => 'Ana Cruz', 'position' => 'Cashier II']]])]);
+        Http::fake(['imis.test/*' => Http::response(['data' => [['id' => 5, 'name' => 'Ana Cruz', 'position' => 'Cashier II', 'is_head' => false], ['id' => 9, 'name' => 'Rey Uy', 'position' => 'Director II', 'is_head' => true, 'head_capacity' => 'OIC']]])]);
         $admin = User::factory()->administrator()->create(['office_id' => $this->leyte]);
 
         $this->actingAs($admin)->post('/maintenance/signatories/sync')->assertSessionHas('status');
         $this->actingAs($admin)->post('/maintenance/signatories/sync')->assertSessionHas('status');
 
         $rows = DB::table('signatories')->get();
-        $this->assertCount(1, $rows);
+        $this->assertCount(2, $rows);
+        $this->assertSame('Director II (OIC)', $rows->firstWhere('signat_name', 'REY UY')->designation);
+        $this->assertSame([1], $rows->pluck('is_head')->map(fn ($v) => (int) $v)->filter()->values()->all());
         $this->assertSame('ANA CRUZ', $rows[0]->signat_name);
         $this->assertSame($this->leyte, $rows[0]->office_id);
         $this->assertSame(0, (int) $rows[0]->is_bonded);
         Http::assertSent(fn ($r) => str_contains($r->url(), 'office_code=LFO'));
+    }
+
+    public function test_a_report_prints_the_signatories_picked_for_it_else_the_office_defaults(): void
+    {
+        DB::table('signatories')->insert([
+            ['signat_name' => 'ANA CRUZ', 'designation' => 'Cashier', 'is_bonded' => 1, 'office_id' => $this->leyte],
+            ['signat_name' => 'BEN REYES', 'designation' => 'Chief', 'is_bonded' => 1, 'office_id' => $this->leyte],
+        ]);
+        DB::table('settings')->insert(['setting_key' => "signatory_prepared_by@{$this->leyte}", 'setting_value' => 'ANA CRUZ', 'updated_by' => 'T']);
+        $admin = User::factory()->administrator()->create(['office_id' => $this->leyte]);
+
+        $signers = fn (string $q) => $this->actingAs($admin)->get('/reports/summary'.$q)->viewData('page')['props']['reportSigners'];
+
+        $this->assertSame('ANA CRUZ', $signers('')['selected']['prepared_by']);
+        $this->assertSame('BEN REYES', $signers('?prepared_by=BEN+REYES')['selected']['prepared_by']);
+        $this->assertSame('ANA CRUZ', $signers('?prepared_by=SOMEONE+ELSE')['selected']['prepared_by']);
+        $this->assertCount(2, $signers('')['options']);
+
+        // Approved by is the office head whenever IMIS names one, whatever is asked for.
+        DB::table('signatories')->where('signat_name', 'BEN REYES')->update(['is_head' => 1]);
+        $this->assertSame('BEN REYES', $signers('?approved_by=ANA+CRUZ')['approved']['name']);
+        $this->assertSame('Chief', $signers('')['approved']['designation']);
+    }
+
+    public function test_every_pdf_prints_a_parenthetical_title_on_its_own_line_without_failing(): void
+    {
+        DB::table('signatories')->insert(['signat_name' => 'ANA CRUZ', 'designation' => 'Senior Personnel Specialist (Senior Human Resource Specialist)', 'is_bonded' => 1, 'is_head' => 1, 'office_id' => $this->leyte]);
+        DB::table('settings')->insert(['setting_key' => "signatory_prepared_by@{$this->leyte}", 'setting_value' => 'ANA CRUZ', 'updated_by' => 'T']);
+        $this->range($this->leyte);
+        $admin = User::factory()->administrator()->create(['office_id' => $this->leyte]);
+        $this->issue($admin);
+        $period = '?date_from=2026-01-01&date_to=2026-12-31&from=2026-01-01&to=2026-12-31&date='.now()->toDateString();
+
+        $codes = [];
+        foreach (['/reports/summary/pdf', '/reports/collection/pdf', '/reports/fund-remittance/pdf', '/reports/dcar/pdf', '/reports/cashbook/pdf', '/reports/raaf/pdf', '/deposits/pdf'] as $url) {
+            $codes[$url] = $this->actingAs($admin)->get($url.$period)->getStatusCode();
+        }
+        $this->assertLessThan(400, max($codes));
     }
 
     public function test_the_signed_in_position_hides_its_parenthetical_title(): void
