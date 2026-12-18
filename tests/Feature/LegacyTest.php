@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\UserRole;
 use App\Models\Fund;
 use App\Models\OrHeader;
 use App\Models\User;
@@ -66,7 +67,7 @@ class LegacyTest extends TestCase
 
     public function test_only_those_with_the_permission_reach_export_and_import(): void
     {
-        $this->actingAs(User::factory()->create());
+        $this->actingAs(User::factory()->create(['role' => UserRole::AlternateCashier]));
 
         $this->get('/maintenance/legacy-export')->assertForbidden();
         $this->get('/maintenance/legacy-import')->assertForbidden();

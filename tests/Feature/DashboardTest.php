@@ -27,13 +27,13 @@ class DashboardTest extends TestCase
             ->pluck('group')->filter()->values()->all();
 
         $this->assertSame(['Reports', 'Maintenance', 'Import & Export', 'Administration', 'Documentation'], $groups($admin));
-        $this->assertSame(['Reports', 'Maintenance', 'Documentation'], $groups($officer));
+        $this->assertSame(['Reports', 'Maintenance', 'Import & Export', 'Documentation'], $groups($officer));
         $this->assertTrue(collect($this->actingAs($officer)->get('/dashboard')->viewData('page')['props']['navigation'])->contains('label', 'Official Receipts'));
     }
 
     public function test_a_page_is_open_only_to_the_permission_it_names(): void
     {
-        $officer = User::factory()->create();
+        $officer = User::factory()->create(['role' => UserRole::AlternateCashier]);
 
         $this->actingAs($officer)->get('/docs/manual')->assertOk()->assertInertia(fn (Assert $page) => $page->component('Docs/Show'));
         $this->actingAs($officer)->get('/maintenance/funds')->assertForbidden();

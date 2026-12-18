@@ -79,8 +79,9 @@ final class LegacyImportService
 
     public function find(int $id): ?array
     {
-        $s = $this->db->prepare('SELECT * FROM legacy_import_batches WHERE id = ?');
-        $s->execute([$id]);
+        [$and, $with] = OfficeScope::sql('office_id');
+        $s = $this->db->prepare('SELECT * FROM legacy_import_batches WHERE id = ?'.$and);
+        $s->execute([$id, ...$with]);
         $b = $s->fetch(PDO::FETCH_ASSOC);
         if (! $b) {
             return null;
@@ -94,8 +95,12 @@ final class LegacyImportService
 
     public function recent(int $n = 20): array
     {
-        return $this->db->query('SELECT id, batch_code, status, source_name, source_sha256, source_folder, created_by, created_at, completed_at, summary
-                                   FROM legacy_import_batches ORDER BY id DESC LIMIT '.max(1, $n))->fetchAll(PDO::FETCH_ASSOC);
+        [$and, $with] = OfficeScope::sql('office_id');
+        $s = $this->db->prepare('SELECT id, batch_code, status, source_name, source_sha256, source_folder, created_by, created_at, completed_at, summary
+                                   FROM legacy_import_batches WHERE 1 = 1'.$and.' ORDER BY id DESC LIMIT '.max(1, $n));
+        $s->execute($with);
+
+        return $s->fetchAll(PDO::FETCH_ASSOC);
     }
 
     /** Batch statuses in plain words. */
@@ -134,6 +139,11 @@ final class LegacyImportService
     {
         $w = ['1 = 1'];
         $a = [];
+        [$and, $with] = OfficeScope::sql('office_id');
+        if ($and !== '') {
+            $w[] = substr($and, 5);
+            $a = $with;
+        }
         $date = fn ($v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) ? (string) $v : '';
         if ($d = $date($f['from'] ?? '')) {
             $w[] = 'created_at >= ?';
@@ -178,7 +188,11 @@ final class LegacyImportService
     /** The users who started imports, for the history filter. */
     public function historyUsers(): array
     {
-        return $this->db->query('SELECT DISTINCT created_by FROM legacy_import_batches ORDER BY created_by')->fetchAll(PDO::FETCH_COLUMN);
+        [$and, $with] = OfficeScope::sql('office_id');
+        $s = $this->db->prepare('SELECT DISTINCT created_by FROM legacy_import_batches WHERE 1 = 1'.$and.' ORDER BY created_by');
+        $s->execute($with);
+
+        return $s->fetchAll(PDO::FETCH_COLUMN);
     }
 
     /** Import and undo events from the audit log (append-only), newest first. */
@@ -248,9 +262,9 @@ final class LegacyImportService
         }
         $sha = hash_file('sha256', $zip);
         $name = mb_substr(preg_replace('/[^\w .()\-]/u', '_', basename((string) $file['name'])), 0, 255);
-        $this->db->prepare('INSERT INTO legacy_import_batches (batch_code, status, source_name, source_sha256, source_size, source_files, created_by)
-                            VALUES (?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$code, 'uploaded', $name, $sha, filesize($zip), json_encode(['toc' => $toc]), $by]);
+        $this->db->prepare('INSERT INTO legacy_import_batches (batch_code, status, source_name, source_sha256, source_size, source_files, created_by, office_id)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$code, 'uploaded', $name, $sha, filesize($zip), json_encode(['toc' => $toc]), $by, OfficeScope::ownerId()]);
         $id = (int) $this->db->lastInsertId();
         $prev = $this->db->prepare("SELECT batch_code FROM legacy_import_batches WHERE source_sha256 = ? AND id <> ? AND status = 'completed'");
         $prev->execute([$sha, $id]);
@@ -279,9 +293,9 @@ final class LegacyImportService
                 $code = sprintf('LIM-%s-%04d', $day, $n + 1);
             }
             $name = mb_substr(preg_replace('/[^\w .()\-]/u', '_', basename((string) ($file['name'] ?? '(unnamed)'))), 0, 255);
-            $this->db->prepare("INSERT INTO legacy_import_batches (batch_code, status, source_name, source_sha256, source_size, created_by, error_message, failed_stage, failed_at)
-                                VALUES (?, 'refused', ?, ?, ?, ?, ?, 'upload', NOW())")
-                ->execute([$code, $name, str_pad($sha, 64, '0'), $size, $by, mb_substr($why.' Nothing was stored or imported.', 0, 500)]);
+            $this->db->prepare("INSERT INTO legacy_import_batches (batch_code, status, source_name, source_sha256, source_size, created_by, office_id, error_message, failed_stage, failed_at)
+                                VALUES (?, 'refused', ?, ?, ?, ?, ?, ?, 'upload', NOW())")
+                ->execute([$code, $name, str_pad($sha, 64, '0'), $size, $by, OfficeScope::ownerId(), mb_substr($why.' Nothing was stored or imported.', 0, 500)]);
             (new AuditService)->log('legacy_import_refused', 'legacy_import_batches', $code, null, ['file' => $name, 'size' => $size, 'reason' => $why]);
         } catch (Throwable $e) {
             Log::error('Legacy import: recording a refused upload failed: '.$e->getMessage());

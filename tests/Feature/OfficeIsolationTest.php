@@ -281,6 +281,16 @@ class OfficeIsolationTest extends TestCase
         $this->assertLessThan(400, max($codes));
     }
 
+    public function test_a_collecting_officer_reaches_import_and_export_but_not_backup(): void
+    {
+        $officer = User::factory()->create(['role' => UserRole::CollectingOfficer, 'office_id' => $this->leyte]);
+
+        foreach (['/sync', '/maintenance/legacy-export', '/maintenance/legacy-import'] as $url) {
+            $this->actingAs($officer)->get($url)->assertOk();
+        }
+        $this->actingAs($officer)->get('/backup')->assertForbidden();
+    }
+
     public function test_the_signed_in_position_hides_its_parenthetical_title(): void
     {
         $user = User::factory()->create(['position' => 'Personnel Specialist I (Human Resource Specialist I)']);

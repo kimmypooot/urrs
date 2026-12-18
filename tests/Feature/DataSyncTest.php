@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\UserRole;
 use App\Models\Fund;
 use App\Models\OrHeader;
 use App\Models\User;
@@ -36,7 +37,7 @@ class DataSyncTest extends TestCase
 
     public function test_only_the_right_permissions_reach_sync_and_transfer(): void
     {
-        $this->actingAs(User::factory()->create());
+        $this->actingAs(User::factory()->create(['role' => UserRole::AlternateCashier]));
         foreach (['/sync', '/sync/export', '/maintenance/data', '/maintenance/data/export-codes'] as $u) {
             $this->get($u)->assertForbidden();
         }

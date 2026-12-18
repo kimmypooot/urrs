@@ -46,7 +46,8 @@ enum UserRole: string
                 Permission::DocManual, Permission::DocWhatsNew,
             ],
             // The collecting officer also keeps the office's signatories (who is bonded); an Alternate Cashier does not, so cannot make themselves bonded.
-            self::CollectingOfficer => [...self::AlternateCashier->permissions(), Permission::Signatories],
+            // Their office's legacy import and export and its Data Sync files. Transfer Codes & Fees and Backup stay with the administrator, and so does undoing imports.
+            self::CollectingOfficer => [...self::AlternateCashier->permissions(), Permission::Signatories, Permission::DataSync, Permission::LegacyExport, Permission::LegacyImport],
             self::AlternateCashier => [
                 Permission::OrIssue, Permission::OrCancel, Permission::OrDelete, Permission::OrEdit,
                 Permission::ReportDaily, Permission::ReportAnalysis, Permission::ReportDetailed,

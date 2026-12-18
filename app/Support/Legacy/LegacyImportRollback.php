@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Legacy;
 
+use App\Support\OfficeScope;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 use PDO;
@@ -115,8 +116,9 @@ final class LegacyImportRollback
 
     private function batch(int $id): ?array
     {
-        $s = $this->db->prepare('SELECT * FROM legacy_import_batches WHERE id = ?');
-        $s->execute([$id]);
+        [$and, $with] = OfficeScope::sql('office_id');
+        $s = $this->db->prepare('SELECT * FROM legacy_import_batches WHERE id = ?'.$and);
+        $s->execute([$id, ...$with]);
 
         return $s->fetch(PDO::FETCH_ASSOC) ?: null;
     }
