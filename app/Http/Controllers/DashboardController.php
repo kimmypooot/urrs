@@ -39,7 +39,8 @@ class DashboardController extends Controller
                 'analysis' => $role->can(P::ReportAnalysis) ? '/reports/collection-analysis' : null,
             ],
             'administration' => $role->can(P::Officers) ? DashboardFigures::administration() : null,
-            'modules' => array_values(array_filter(Navigation::for($request->user()), fn (array $entry) => isset($entry['items']))),
+            'modules' => collect(Navigation::for($request->user()))->filter(fn (array $entry) => isset($entry['items']))
+                ->map(fn (array $entry) => ['items' => array_values(array_filter($entry['items'], fn (array $item) => isset($item['href'])))] + $entry)->values()->all(),
         ]);
     }
 
@@ -55,7 +56,7 @@ class DashboardController extends Controller
             ['View Issued Receipts', '/or', 'documentText', P::OrIssue],
             ['Collection Analysis', '/reports/collection-analysis', 'activity', P::ReportAnalysis],
             ['Daily Collection', '/reports/daily', 'calendar', P::ReportDaily],
-            ['DCAR', '/reports/dcar', 'clipboard', P::ReportDcar],
+            ['Accountability (DCAR)', '/reports/dcar', 'clipboard', P::ReportDcar],
             ['Summary Collection', '/reports/summary', 'grid', P::ReportSummary],
             ['Detailed Collection', '/reports/collection', 'list', P::ReportDetailed],
             ['Official Cash Book', '/reports/cashbook', 'bookOpen', P::ReportAnalysis],

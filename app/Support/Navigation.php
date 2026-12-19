@@ -14,7 +14,9 @@ use App\Models\User;
 class Navigation
 {
     /**
-     * @return list<array{group: string, icon: string, items: list<array{key: string, label: string, path: string, icon: string, permission: P}>}>
+     * A `caption` among a group's items is a plain label over the ones that follow it.
+     *
+     * @return list<array{group: string, icon: string, items: list<array{key: string, label: string, path: string, icon: string, permission: P}|array{caption: string}>}>
      */
     private static function groups(): array
     {
@@ -25,14 +27,17 @@ class Navigation
                 $item('or', 'Official Receipts', '/or', 'documentText', P::OrIssue),
             ]],
             ['group' => 'Reports', 'icon' => 'chartBar', 'items' => [
+                ['caption' => 'Daily'],
                 $item('reports.daily', 'Daily Collection', '/reports/daily', 'calendar', P::ReportDaily),
-                $item('reports.dcar', 'DCAR', '/reports/dcar', 'clipboard', P::ReportDcar),
+                $item('reports.dcar', 'Accountability (DCAR)', '/reports/dcar', 'clipboard', P::ReportDcar),
+                ['caption' => 'For a period'],
                 $item('deposits', 'Collections & Deposits', '/deposits', 'building', P::Deposits),
                 $item('reports.collection', 'Detailed Collection', '/reports/collection', 'list', P::ReportDetailed),
                 $item('reports.summary', 'Summary Collection', '/reports/summary', 'grid', P::ReportSummary),
                 $item('reports.cashbook', 'Official Cash Book', '/reports/cashbook', 'bookOpen', P::ReportAnalysis),
                 $item('reports.fund-remittance', 'Fund Remittance', '/reports/fund-remittance', 'arrowRight', P::ReportFundRemittance),
-                $item('reports.raaf', 'Accountable Forms (RAAF)', '/reports/raaf', 'clipboardCheck', P::ReportRaaf),
+                $item('reports.raaf', 'Accountable Forms', '/reports/raaf', 'clipboardCheck', P::ReportRaaf),
+                ['caption' => 'Analysis'],
                 $item('reports.analysis', 'Collection Analysis', '/reports/collection-analysis', 'activity', P::ReportAnalysis),
             ]],
             ['group' => 'Maintenance', 'icon' => 'cog', 'items' => [
@@ -90,7 +95,7 @@ class Navigation
                 continue;
             }
             foreach ($group['items'] as $item) {
-                if ($user->role->can($item['permission'])) {
+                if (isset($item['permission']) && $user->role->can($item['permission'])) {
                     $out[] = ['label' => $item['label'], 'href' => $item['path'], 'icon' => $item['icon'], 'description' => self::REPORT_NOTES[$item['key']] ?? ''];
                 }
             }
@@ -110,9 +115,17 @@ class Navigation
 
         foreach (self::groups() as $group) {
             $items = [];
+            $caption = null;
 
             foreach ($group['items'] as $item) {
-                if ($user->role->can($item['permission'])) {
+                if (isset($item['caption'])) {
+                    $caption = $item;
+                } elseif ($user->role->can($item['permission'])) {
+                    // A caption goes in only with the first entry the person may open under it.
+                    if ($caption !== null) {
+                        $items[] = $caption;
+                        $caption = null;
+                    }
                     $items[] = ['label' => $item['label'], 'href' => $item['path'], 'icon' => $item['icon']];
                 }
             }
