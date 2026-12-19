@@ -13,7 +13,7 @@ import { alert, toast } from '@cscro8/ui/Composables/useDialog';
  *      (The OR Pre-Print Confirmation setting can skip the preview for a receipt with none recorded.)
  *   3. POST print-request with the OR number the person saw and a new request id.
  *                         The server re-reads the record, refuses a mismatch, records the request.
- *   4. The PDF opens in a NEW tab; the LX-300 job is sent by the server, which reports back on this page.
+ *   4. The PDF opens in a NEW tab.
  * One print at a time: a second click is ignored until the first has finished. Wording never says
  * "printed": the system cannot see the paper.
  */
@@ -75,11 +75,6 @@ async function send(chk, output, uid, confirmed, direct) {
     if (!res.ok) return failed(res.message || 'The print request was refused. Nothing was printed.');
     if (!sameReceipt(res)) return mismatch(res);
 
-    if (output === 'escp') {
-        window.location.href = res.url; // the server sends the job and reports the outcome on the receipt page
-        return 'navigating';
-    }
-
     // A tab opened without a click can be blocked: then this page goes to the PDF itself.
     const tab = direct && !navigator.userActivation?.isActive ? null : window.open(res.url, '_blank', 'noopener');
     if (tab !== null) {
@@ -96,7 +91,6 @@ const cancelled = (again) => toast.info(`${again ? 'Reprint' : 'Print'} of OR No
 async function start(output) {
     if (busy.value) return;
     busy.value = true;
-    let navigating = false;
     try {
         const chk = await call('GET', 'print-check');
         if (!chk.ok) return await failed(chk.message || 'This receipt could not be checked. Nothing was printed.');
@@ -104,23 +98,22 @@ async function start(output) {
 
         const recorded = Boolean(chk.history?.recorded);
         if (chk.confirm_before_print === false && !recorded) {
-            navigating = (await send(chk, output, newRequestId(), false, true)) === 'navigating';
+            await send(chk, output, newRequestId(), false, true);
         } else if (await ask(recorded ? 'again' : 'preview', chk, chk.history, output)) {
-            navigating = (await send(chk, output, newRequestId(), recorded, false)) === 'navigating';
+            await send(chk, output, newRequestId(), recorded, false);
         } else {
             cancelled(recorded);
         }
     } catch {
         await failed('The receipt to print could not be reached. Check your connection. Nothing was printed.');
     } finally {
-        if (!navigating) busy.value = false;
+        busy.value = false;
     }
 }
 </script>
 
 <template>
     <Button icon="printer" :disabled="busy" title="Print this receipt (PDF)" @click="start('pdf')">Print</Button>
-    <Button variant="outline" icon="printer" :disabled="busy" title="Send this receipt to the LX-300 dot-matrix printer" @click="start('escp')">LX-300</Button>
 
     <Modal v-if="dialog" :open="true" size="md" :tone="dialog.kind === 'again' ? 'danger' : 'primary'" icon="printer"
         :title="dialog.kind === 'again' ? 'This Official Receipt Has Been Printed Before' : `Print OR No. ${dialog.chk.or_no}`" @close="answer(false)">
@@ -140,7 +133,7 @@ async function start(output) {
         <template #footer>
             <Button variant="outline" @click="answer(false)">Cancel</Button>
             <Button :variant="dialog.kind === 'again' ? 'danger' : 'primary'" icon="printer" @click="answer(true)">
-                {{ dialog.kind === 'again' ? 'Print Again' : dialog.output === 'escp' ? 'Send to LX-300' : 'Open PDF to Print' }}
+                {{ dialog.kind === 'again' ? 'Print Again' : 'Open PDF to Print' }}
             </Button>
         </template>
     </Modal>

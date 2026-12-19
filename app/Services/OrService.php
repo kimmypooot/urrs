@@ -10,6 +10,7 @@ use App\Models\OrHeader;
 use App\Models\User;
 use App\Support\OfficeScope;
 use App\Support\OrDescription;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -98,13 +99,11 @@ class OrService
         $manual = trim((string) ($in['or_no'] ?? ''));
         $today = now()->toDateString();
 
-        $or = DB::transaction(function () use ($in, $by, $f, $items, $fund, $manual, $today) {
+        $or = $this->savingNumber(function () use ($in, $by, $f, $items, $fund, $manual, $today) {
             // Inside the transaction, so a concurrent issue cannot take the same number between the check and the insert.
-            if ($manual !== '') {
-                if (OrHeader::ofOffice(OfficeScope::ownerId())->where('or_no', $manual)->exists()) {
-                    throw new OrRefused("OR number {$manual} already exists in the system. Use a different number.");
-                }
-                $orNo = $manual;
+            $claim = $manual !== '' ? OrNumbers::claim($manual) : null;
+            if ($claim) {
+                $orNo = $claim['or_no'];
             } else {
                 $orNo = OrNumbers::allocate() ?? throw new OrRefused('No OR number is available: there is no active OR number range, or it is used up. Set one under Maintenance, OR Number Ranges.');
             }
@@ -126,6 +125,10 @@ class OrService
             ] + $f['details']);
 
             $this->writeLines($or, $items, $f['names']);
+
+            if ($claim && $claim['manual']) {
+                $this->recordNumberChange($or, $claim['assigned'], 'issued with a number typed by hand', $by);
+            }
 
             return $or;
         });
@@ -153,7 +156,7 @@ class OrService
      */
     public function update(OrHeader $or, array $in, User $by): string
     {
-        return DB::transaction(function () use ($or, $in, $by) {
+        return $this->savingNumber(function () use ($or, $in, $by) {
             $or = $this->lock($or);
 
             if ($or->is_cancelled) {
@@ -181,6 +184,7 @@ class OrService
             }
 
             $before = ['payor' => $or->payor, 'total' => $or->total];
+            $orNoBefore = $or->or_no;
 
             $or->forceFill([
                 'or_no' => $orNo,
@@ -199,10 +203,43 @@ class OrService
             $or->payees()->delete();
             $this->writeLines($or, $items, $f['names']);
 
+            if ($orNo !== $orNoBefore) {
+                $this->recordNumberChange($or, $orNoBefore, 'number of an issued receipt changed', $by);
+            }
             AuditEntry::record('or_edit', 'or_headers', $orNo, $before, ['payor' => $f['payor'], 'updated_by' => $by->username], $by->username);
 
             return $orNo;
         });
+    }
+
+    /**
+     * Saves a receipt and its number in one transaction. The number was checked
+     * first, but another save can still take it in between: the database refuses
+     * the second, and the person is told so.
+     *
+     * @template T
+     *
+     * @param  \Closure(): T  $save
+     * @return T
+     */
+    private function savingNumber(\Closure $save): mixed
+    {
+        try {
+            return DB::transaction($save);
+        } catch (UniqueConstraintViolationException $e) {
+            throw str_contains($e->getMessage(), 'uq_or_no') ? new OrRefused('That OR number was just used on another receipt. Nothing was saved. Check the number and try again.') : $e;
+        }
+    }
+
+    /**
+     * An OR number a person chose, with the one it replaced. Written in the
+     * receipt's own transaction, unlike the rest of issuing: a number changed by
+     * hand is either on record or not used.
+     */
+    private function recordNumberChange(OrHeader $or, ?string $before, string $action, User $by): void
+    {
+        AuditEntry::record('or_number_manual', 'or_headers', $or->or_no, ['or_no' => $before], ['or_no' => $or->or_no, 'or_id' => $or->id, 'action' => $action], $by->username,
+            'OR number changed by hand from '.($before ?? '(none available)')." to {$or->or_no}: {$action}.");
     }
 
     /**

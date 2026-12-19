@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import Card from '@cscro8/ui/Components/UI/Card.vue';
 import Button from '@cscro8/ui/Components/UI/Button.vue';
 import Badge from '@cscro8/ui/Components/UI/Badge.vue';
@@ -9,6 +9,8 @@ import DatePicker from '@cscro8/ui/Components/Forms/DatePicker.vue';
 import Combobox from '@cscro8/ui/Components/Forms/Combobox.vue';
 import Radio from '@cscro8/ui/Components/Forms/Radio.vue';
 import FormGroup from '@cscro8/ui/Components/Forms/FormGroup.vue';
+import Icon from '@cscro8/ui/Components/UI/Icon.vue';
+import { useDescribedBy } from '@cscro8/ui/Utils/fieldDescriptions';
 import Textarea from '@cscro8/ui/Components/Forms/Textarea.vue';
 /**
  * The receipt form, shared by Issue and Edit. The server re-checks every rule
@@ -34,6 +36,7 @@ const form = props.form;
 
 const catalog = ref({});
 const orNoLocked = ref(true);
+const orNoDescribedBy = useDescribedBy('or_no');
 const is613 = (code) => /^613/.test((code ?? '').trim());
 
 async function loadCodes() {
@@ -43,19 +46,32 @@ async function loadCodes() {
 }
 onMounted(loadCodes);
 
-const autoLocked = computed(() => props.issuing && orNoLocked.value);
 const orNoHelp = computed(() => {
-    if (!props.issuing) return orNoLocked.value ? 'Change the number only when needed.' : 'Manual override: it must not belong to another receipt.';
-    return orNoLocked.value ? 'Assigned automatically when you save: a recycled number first, then the active range.' : 'Manual override: it must not belong to another receipt. The automatic number is not used.';
+    if (!props.issuing) return orNoLocked.value ? 'Change the number only when needed.' : 'It must not belong to another receipt. The change is recorded in the Audit Log.';
+    return orNoLocked.value ? 'Assigned automatically when you save: a recycled number first, then the active range.' : 'It must be an unused number in the active range. The change is recorded in the Audit Log.';
 });
-function unlockOrNo() {
+const savedOrNo = form.or_no;
+// Locked, an issue form sends no number at all: the server assigns it.
+const shownOrNo = computed(() => (props.issuing && orNoLocked.value ? (props.autoNumber ?? '') : form.or_no));
+async function unlockOrNo() {
     orNoLocked.value = false;
-    if (props.issuing) form.or_no = props.autoNumber ?? '';
+    if (props.issuing) {
+        form.or_no = props.autoNumber ?? '';
+        form.or_no_manual = true;
+    }
+    await nextTick();
+    const input = document.getElementById('or_no');
+    input?.focus();
+    input?.select();
 }
-function useAutomatic() {
+function lockOrNo() {
     orNoLocked.value = true;
-    form.or_no = '';
+    form.or_no = props.issuing ? '' : savedOrNo;
+    if (props.issuing) form.or_no_manual = false;
+    form.clearErrors('or_no');
 }
+// Another office numbers from its own range.
+watch(() => form.office_id, () => props.issuing && lockOrNo());
 
 // Lines belong to a fund's account codes: a new receipt starts over when the fund changes.
 const fundChanged = (value) => {
@@ -131,10 +147,29 @@ const mode = computed(() => Number(form.trans_type));
         <Card title="Receipt Information" icon="documentText">
             <div class="grid gap-4 md:grid-cols-2">
                 <div>
-                <TextInput id="or_no" :model-value="autoLocked ? autoNumber : form.or_no" label="OR Number" :required="!autoLocked" maxlength="10" :readonly="orNoLocked" :error="form.errors.or_no"
-                    :helper-text="orNoHelp" @update:model-value="form.or_no = $event" />
-                <Button v-if="orNoLocked" class="mt-1" variant="outline" size="sm" icon="pencil" @click="unlockOrNo">{{ issuing ? 'Type a number manually' : 'Change OR number' }}</Button>
-                <Button v-else-if="issuing" class="mt-1" variant="outline" size="sm" icon="refresh" @click="useAutomatic">Use the automatic number</Button>
+                    <FormGroup id="or_no" label="OR Number" :helper-text="orNoHelp" :error="form.errors.or_no" required>
+                        <div class="relative">
+                            <input
+                                id="or_no"
+                                type="text"
+                                inputmode="numeric"
+                                autocomplete="off"
+                                maxlength="10"
+                                :value="shownOrNo"
+                                :readonly="orNoLocked"
+                                :required="!orNoLocked"
+                                :aria-invalid="Boolean(form.errors.or_no)"
+                                :aria-describedby="orNoDescribedBy"
+                                class="form-control block w-full py-2 pr-9 pl-3 font-semibold"
+                                :style="orNoLocked ? { backgroundColor: 'var(--color-surface-muted)' } : { borderColor: 'var(--color-warning)' }"
+                                @input="form.or_no = $event.target.value"
+                            />
+                            <Icon :name="orNoLocked ? 'lock' : 'pencil'" size="sm" class="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-text-muted" />
+                        </div>
+                    </FormGroup>
+                    <p v-if="!orNoLocked" role="status" class="mt-1 flex items-center gap-1 text-sm font-medium text-warning-fg"><Icon name="exclamation" size="sm" /> Manual override active.</p>
+                    <Button v-if="orNoLocked" type="button" class="mt-1" variant="outline" size="sm" icon="pencil" @click="unlockOrNo">Edit OR Number</Button>
+                    <Button v-else type="button" class="mt-1" variant="outline" size="sm" icon="refresh" @click="lockOrNo">{{ issuing ? 'Use Automatic Number' : 'Keep the Original Number' }}</Button>
                 </div>
                 <FormGroup id="or_date" label="OR Date" :error="form.errors.or_date" required>
                     <DatePicker id="or_date" v-model="form.or_date" required :invalid="Boolean(form.errors.or_date)" />

@@ -316,6 +316,8 @@ Some fees, particularly Training Fund fees, take an individual participant name 
 **Step 7: Review and Submit**
 Double-check all information, then click **Issue Receipt**. An OR number is assigned automatically.
 
+**Using a different OR number.** The OR Number box is locked. To use another number, click **Edit OR Number** and type it; **Use Automatic Number** locks the box again. The number must be in your office's active range, written the way the range writes its numbers, and not already on a receipt; otherwise the receipt is refused and nothing is saved. Every number changed by hand is recorded in the Audit Log with the user, the time, the number URRS would have assigned and the number used. Numbers you skip are not lost: URRS still issues them.
+
 If something required is missing (the OR date, fund, payor, collecting officer, or a detail of the chosen payment mode), the receipt is not sent: each missing field is marked with a short message beside it, the cursor goes to the first one, and everything you typed stays on the form. Fill in the marked fields and click Issue Receipt again.
 
 If the account codes of the selected fund cannot be loaded, a red message appears above the lines with a **Try again** button. Click it to load them again. Lines are never filled with another fund's codes.
@@ -325,6 +327,8 @@ If the account codes of the selected fund cannot be loaded, a red message appear
 Find the receipt in the OR list and click the Edit (pencil) button.
 
 Any field can be edited, including the fund, account code, amount, and participant names.
+
+The OR Number box is locked. Click **Edit OR Number** to change it, or **Keep the Original Number** to undo. The new number must not belong to another receipt, and the old and new numbers are recorded in the Audit Log.
 
 If you change the Number of Copies: existing participant names are preserved and new blank fields are added if the quantity increases, or excess fields are removed if the quantity decreases. This happens immediately without a page refresh. A blank name is not saved, as when issuing.
 
@@ -364,7 +368,7 @@ From v2.34.0 every Print goes through the same checks, whether you click **Print
 
 None of these means the paper came out correctly: URRS cannot see the printer. Check every printed receipt. Receipts issued before v2.34.0 was installed show **History unknown**: they may have been printed before tracking began.
 
-**LX-300 (dot-matrix) printing.** Open the receipt's print view and click **Print (LX-300)**. The same check window appears, with **Send to LX-300**. URRS reports whether Windows accepted the job. If the printer setting is not a shared printer path, URRS now says nothing was sent instead of reporting success.
+**LX-300 (dot-matrix) printing.** The LX-300 button is no longer on the receipt's page. Receipts are printed from their PDF.
 
 **Deleting a printed receipt.** If a print request is recorded for a receipt, the Delete window warns you. Deleting gives the OR number to the **next** receipt issued, so if the paper form was already printed on, use **Cancel OR** instead. A reissued number that was printed under a deleted receipt triggers the Printed Before warning.
 
@@ -927,8 +931,8 @@ Only users who can open System Settings can change it, and it applies to everyon
 
 **OR Pre-Print Confirmation (v2.35.0).** A switch, **On** unless changed. It applies to everyone in the office and only users who may open System Settings can change it.
 
-- **On:** every Print first shows the **Print OR No. …** window: the receipt's OR number, date, payor, amount and fund, a reminder to check that the paper form in the printer has the same OR number, and the print history. The PDF (or the LX-300 job) is sent only after **Open PDF to Print** (or **Send to LX-300**).
-- **Off:** Print skips that window and opens the PDF (or sends the LX-300 job) directly.
+- **On:** every Print first shows the **Print OR No. …** window: the receipt's OR number, date, payor, amount and fund, a reminder to check that the paper form in the printer has the same OR number, and the print history. The PDF opens only after **Open PDF to Print**.
+- **Off:** Print skips that window and opens the PDF directly.
 
 Turning it off does **not** turn off the other safeguards. URRS still reads the receipt fresh from the database and refuses to print if it does not match the OR number on screen. It still shows **This Official Receipt Has Been Printed Before** for a receipt printed before, and still records every print in Print History. Each change of the switch is recorded in the audit log. The change applies from the next Print, also on pages already open. After **Save Settings**, a message confirms the new state; if the save fails, the message says so and nothing is changed.
 

@@ -43,6 +43,17 @@ final class OrNumberRange
         return $end === null || trim($end) === '' || self::cmp($no, trim($end)) <= 0;
     }
 
+    /** The number as a range starting at $start writes it ("9" is "0009" in a range from "0001"); null when either is not all digits. */
+    public static function asWritten(string $no, string $start): ?string
+    {
+        if (! ctype_digit($no) || ! ctype_digit($start)) {
+            return null;
+        }
+        $digits = ltrim($no, '0') ?: '0';
+
+        return strlen($start) > 1 && $start[0] === '0' ? str_pad($digits, strlen($start), '0', STR_PAD_LEFT) : $digits;
+    }
+
     /** Where to start looking: the counter, never below the range start; null when it is already past the end. */
     public static function startPoint(string $current, string $start, ?string $end): ?string
     {

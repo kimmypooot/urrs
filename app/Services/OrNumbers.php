@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\OrRefused;
 use App\Models\OrHeader;
 use App\Support\OfficeScope;
 use App\Support\OrNumberRange;
@@ -85,6 +86,45 @@ final class OrNumbers
         ]);
 
         return $next;
+    }
+
+    /**
+     * Takes the number a person typed, under the same lock as allocate(), so the
+     * two cannot hand out one number twice. It must be in the active range,
+     * written the way the range writes its numbers, and on no receipt. The
+     * counter stays where it is: numbers skipped over are still issued, and it
+     * passes the typed one by itself. Call it inside the transaction that saves
+     * the receipt. Typing the very number that was next is the automatic one.
+     *
+     * @return array{or_no: string, assigned: ?string, manual: bool} `assigned` is what would have been given instead
+     */
+    public static function claim(string $typed): array
+    {
+        $range = OfficeScope::own('or_number_ranges')->where('is_active', 1)->orderBy('id')->lockForUpdate()->first()
+            ?? throw new OrRefused('There is no active OR number range, so no OR number can be used. Set one under Maintenance, OR Number Ranges.');
+
+        if (! ctype_digit($typed)) {
+            throw new OrRefused("OR number {$typed} is not valid: use digits only.");
+        }
+        $end = trim((string) $range->range_end) !== '' ? $range->range_end : null;
+        if (! OrNumberRange::inRange($typed, $range->range_start, $end)) {
+            throw new OrRefused("OR number {$typed} is outside the active range (".OrRanges::span($range).'). To use a number from another booklet, activate its range first under Maintenance, OR Number Ranges.');
+        }
+        $written = OrNumberRange::asWritten($typed, trim($range->range_start));
+        if ($written !== $typed) {
+            throw new OrRefused("OR number {$typed} is not written the way this range writes its numbers. Use {$written}.");
+        }
+        if (OrHeader::ofOffice(OfficeScope::ownerId())->where('or_no', $typed)->exists()) {
+            throw new OrRefused("OR number {$typed} already exists in the system. Use a different number.");
+        }
+
+        $next = self::peek()['or_no'] ?? null;
+        if ($next === $typed) {
+            return ['or_no' => self::allocate() ?? throw new OrRefused('No OR number is available.'), 'assigned' => $next, 'manual' => false];
+        }
+        OfficeScope::own('recycled_or_numbers')->where('or_no', $typed)->delete();
+
+        return ['or_no' => $typed, 'assigned' => $next, 'manual' => true];
     }
 
     /** Pool numbers inside the range, oldest first. */

@@ -41,6 +41,7 @@ const close = () => router.get('/or', {}, { preserveScroll: true });
 const form = useForm({
     office_id: '',
     or_no: '',
+    or_no_manual: false,
     or_date: '',
     fund_no: '',
     payor: '',
@@ -60,7 +61,7 @@ const popup = ref(false);
 // Start a fresh form each time the dialog opens, not when the page re-renders with errors.
 watch(() => props.issue !== null, (isOpen) => {
     if (!isOpen) return;
-    form.defaults({ ...form.data(), office_id: props.issue.officeId ?? '', or_date: props.issue.today, fund_no: props.issue.defaultFund ?? '', col_off: props.issue.colOff, items: [{ code: '', nature: '', descript: '', amount: '', origin: 'user', qty: 1 }], payees: [] }).reset();
+    form.defaults({ ...form.data(), or_no: '', or_no_manual: false, office_id: props.issue.officeId ?? '', or_date: props.issue.today, fund_no: props.issue.defaultFund ?? '', col_off: props.issue.colOff, items: [{ code: '', nature: '', descript: '', amount: '', origin: 'user', qty: 1 }], payees: [] }).reset();
     form.clearErrors();
     popup.value = props.issue.lowAlert.due;
 }, { immediate: true });
@@ -79,7 +80,7 @@ const switchOffice = (id) => {
 const submit = async () => {
     const choice = props.issue.officeChoices?.find((o) => o.value === Number(form.office_id));
     if (choice && !choice.test && choice.value !== props.issue.ownOfficeId
-        && !(await confirm({ title: 'Issue for another office?', text: `This uses the next OR number of ${choice.label} and is recorded in the Audit Log as issued by you for that office.`, confirmText: 'Issue receipt', tone: 'danger' }))) return;
+        && !(await confirm({ title: 'Issue for another office?', text: `This uses ${form.or_no_manual ? `OR number ${form.or_no}` : 'the next OR number'} of ${choice.label} and is recorded in the Audit Log as issued by you for that office.`, confirmText: 'Issue receipt', tone: 'danger' }))) return;
     form.post('/or', { preserveScroll: true, preserveState: true });
 };
 

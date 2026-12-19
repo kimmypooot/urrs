@@ -261,8 +261,9 @@ class OrController extends Controller
     {
         $this->actingOffice($request);
 
-        // A blank OR number means "the next one"; a typed one is a manual override.
-        $input = $request->validate(['or_no' => ['nullable', 'string', 'max:10']] + $this->receiptRules());
+        // A blank OR number means "the next one", unless the person unlocked the box to type one; a typed one is a manual override.
+        $input = $request->validate(['or_no_manual' => ['boolean'], 'or_no' => ['nullable', 'required_if_accepted:or_no_manual', 'string', 'max:10']] + $this->receiptRules(),
+            ['or_no.required_if_accepted' => 'Type the OR number, or choose Use Automatic Number.']);
 
         if ($refused = $this->unbondedOfficer($request, (string) $input['col_off'])) {
             return $refused;

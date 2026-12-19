@@ -137,6 +137,10 @@ class OrEditTest extends TestCase
         $this->save($or, ['or_no' => '0009'])->assertSessionHas('status');
         $this->assertSame('0009', $or->refresh()->or_no);
         $this->assertSame(['0009'], $or->items()->pluck('or_no')->unique()->values()->all());
+
+        $this->save($or, ['payor' => 'someone else'])->assertSessionHas('status'); // same number: no number change on record
+        $entry = DB::table('audit_log')->where('event_type', 'or_number_manual')->sole();
+        $this->assertSame([['or_no' => '0001'], '0009', $or->id], [json_decode($entry->old_value, true), json_decode($entry->new_value, true)['or_no'], json_decode($entry->new_value, true)['or_id']]);
     }
 
     public function test_a_cancelled_or_imported_receipt_cannot_be_edited(): void

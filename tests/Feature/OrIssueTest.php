@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditEntry;
 use App\Models\Fund;
 use App\Models\OrHeader;
 use App\Models\User;
@@ -276,5 +277,83 @@ class OrIssueTest extends TestCase
     {
         $this->get('/or/create')->assertRedirect('/login');
         $this->post('/or', $this->form())->assertRedirect('/login');
+    }
+
+    private function manualEntries()
+    {
+        return DB::table('audit_log')->where('event_type', 'or_number_manual')->get();
+    }
+
+    public function test_a_number_typed_by_hand_is_recorded_with_the_one_it_replaced(): void
+    {
+        $this->range();
+
+        $this->issue(['or_no' => '0009', 'or_no_manual' => true])->assertSessionHas('status');
+
+        $entry = $this->manualEntries()->sole();
+        $or = OrHeader::sole();
+        $this->assertSame(['0009', $this->user->username, 'or_headers'], [$entry->record_key, $entry->username, $entry->table_name]);
+        $this->assertSame(['or_no' => '0001'], json_decode($entry->old_value, true));
+        $this->assertSame(['or_no' => '0009', 'or_id' => $or->id, 'action' => 'issued with a number typed by hand'], json_decode($entry->new_value, true));
+        $this->assertStringContainsString('from 0001 to 0009', $entry->notes);
+        $this->assertSame(1, DB::table('audit_log')->where('event_type', 'or_create')->count());
+    }
+
+    public function test_automatic_numbers_and_the_next_number_typed_as_it_is_are_not_manual_changes(): void
+    {
+        $this->range();
+
+        $this->issue()->assertSessionHas('status');
+        $this->issue(['or_no' => '0002', 'or_no_manual' => true])->assertSessionHas('status');
+
+        $this->assertSame(['0001', '0002'], OrHeader::orderBy('id')->pluck('or_no')->all());
+        $this->assertSame('0003', DB::table('or_number_ranges')->value('current_no'));
+        $this->assertCount(0, $this->manualEntries());
+    }
+
+    public function test_numbers_the_range_does_not_allow_are_refused_and_nothing_is_saved(): void
+    {
+        $this->range();
+
+        foreach (['ABC' => 'digits only', '00-9' => 'digits only', '0011' => 'outside the active range (0001–0010)', '0000' => 'outside the active range', '9' => 'Use 0009', '00009' => 'Use 0009'] as $typed => $why) {
+            $this->issue(['or_no' => (string) $typed, 'or_no_manual' => true])->assertSessionHas('error', fn ($m) => str_contains($m, $why));
+        }
+        $this->issue(['or_no' => '', 'or_no_manual' => true])->assertSessionHasErrors(['or_no' => 'Type the OR number, or choose Use Automatic Number.']);
+        $this->issue(['or_no' => '00000000009', 'or_no_manual' => true])->assertSessionHasErrors('or_no');
+
+        DB::table('or_number_ranges')->update(['is_active' => 0]);
+        $this->issue(['or_no' => '0009', 'or_no_manual' => true])->assertSessionHas('error', fn ($m) => str_contains($m, 'no active OR number range'));
+
+        $this->assertSame(0, OrHeader::count());
+        $this->assertCount(0, $this->manualEntries());
+    }
+
+    public function test_a_typed_recycled_number_leaves_the_pool_and_skipped_numbers_are_still_issued(): void
+    {
+        $this->range('0001', '0010', '0003');
+        $this->recycle('0001', '2026-01-01 00:00:00');
+        $this->recycle('0002', '2026-01-02 00:00:00');
+
+        $this->issue(['or_no' => '0002', 'or_no_manual' => true])->assertSessionHas('status');
+        $this->assertSame(['0001'], DB::table('recycled_or_numbers')->pluck('or_no')->all());
+        $this->issue(['or_no' => '0004', 'or_no_manual' => true])->assertSessionHas('status');
+
+        foreach (range(1, 3) as $_) {
+            $this->issue()->assertSessionHas('status');
+        }
+        $this->assertSame(['0002', '0004', '0001', '0003', '0005'], OrHeader::orderBy('id')->pluck('or_no')->all());
+    }
+
+    public function test_a_receipt_with_a_typed_number_is_not_saved_when_the_change_cannot_be_recorded(): void
+    {
+        $this->range();
+        $this->recycle('0005');
+        AuditEntry::creating(fn ($entry) => $entry->event_type === 'or_number_manual' ? throw new \RuntimeException('audit down') : null);
+
+        $this->issue(['or_no' => '0005', 'or_no_manual' => true])->assertSessionHas('status'); // the next number: nothing to record
+        $this->issue(['or_no' => '0009', 'or_no_manual' => true])->assertServerError();
+
+        $this->assertSame(['0005'], OrHeader::pluck('or_no')->all());
+        $this->assertCount(0, $this->manualEntries());
     }
 }
