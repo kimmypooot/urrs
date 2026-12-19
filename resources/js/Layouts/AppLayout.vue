@@ -14,13 +14,14 @@ import { useBranding } from '../Composables/useBranding';
  * URRS's authenticated shell: the shared AppShell (@cscro8/ui) filled with
  * URRS's own parts (brand, user menu, footer, dialogs). The sidebar the server
  * built for the person's role arrives as the `navigation` shared prop; the
- * admin variant docks open like the other IMIS systems.
+ * admin variant docks open like the other IMIS systems, closes to a strip of
+ * icons, and keeps one menu group open at a time, as the previous system did.
  */
 const page = usePage();
 const brand = useBranding();
 const aboutOpen = ref(false);
 const navItems = computed(() => page.props.navigation);
-const nav = { roots: ['/dashboard'], storageKey: 'urrs.nav-open', local: Boolean(page.props.app?.local) };
+const nav = { roots: ['/dashboard'], storageKey: 'urrs.nav-open', accordion: true, local: Boolean(page.props.app?.local) };
 
 // Regional Viewers and Administrators choose which office the pages show; blank is every office.
 const officeView = computed(() => page.props.officeView);
@@ -34,7 +35,7 @@ onBeforeUnmount(() => removeErrorFocus?.());
 </script>
 
 <template>
-    <KitAppShell :nav-items="navItems" variant="admin" storage-key="urrs.sidebar-open" :default-open="true" :nav="nav">
+    <KitAppShell :nav-items="navItems" variant="admin" storage-key="urrs.sidebar-open" :default-open="true" rail lock-scroll :nav="nav">
         <template #brand>
             <img :src="brand.logo" alt="CSC" class="h-9 w-auto" />
             <span class="hidden flex-col sm:flex">

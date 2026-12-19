@@ -161,7 +161,7 @@ The screen you are currently viewing is always highlighted in the sidebar with a
 
 From version 2.22.0 the system uses the Peoplo visual design: a calm cool-grey page, a deep CSC navy frame (the top bar across the window and the menu joined beneath it), rounded buttons and fields, and dialogs that open on a blurred backdrop. Every screen shares one appearance: the same cards, buttons, tables, form fields and dialogs throughout. The module you are working in is highlighted in the sidebar with a lavender pill, heavier text, a coloured icon and a bar at its edge, so it is clear without depending on colour alone.
 
-**The top bar and the menu stay where they are.** From version 2.27.0 only the page itself scrolls; the top bar (menu button, office, receipt search, your account) and the menu on the left never move, so they are always within reach. The footer with the version number is at the end of each page. If the menu is taller than your screen, it scrolls on its own while the collapse button stays at its foot. On a phone the menu opens over the page from the menu button and closes with ✕, by tapping beside it, or with Esc.
+**The top bar and the menu stay where they are.** From version 2.27.0 only the page itself scrolls; the top bar (menu button, office, your account) and the menu on the left never move, so they are always within reach. The footer with the version number is at the end of each page. If the menu is taller than your screen, it scrolls on its own while the ☰ button stays in the top bar. On a phone the menu opens over the page from the menu button and closes with the same button, by tapping beside it, or with Esc.
 
 Figures count up briefly when a screen opens and cards lift slightly under the pointer. If your computer is set to reduce motion, these are skipped and figures appear immediately.
 
@@ -176,8 +176,8 @@ The navigation menu sits as its own panel on the left with space around it.
 | | |
 |---|---|
 | **Narrow it** | The ☰ button at the top left switches between the full menu and a strip of icons. Hold the pointer over an icon to see what it is. URRS remembers your choice on that computer. |
-| **On a phone or small tablet** | The menu is hidden. Tap ☰ to slide it in over the page; close it with the ✕ or by tapping the dimmed area. |
-| **Long menus** | The panel scrolls on its own, so the button at its foot is always reachable. |
+| **On a phone or small tablet** | The menu is hidden. Tap ☰ to slide it in over the page; close it with ☰ again or by tapping the dimmed area. |
+| **Long menus** | The panel scrolls on its own; the ☰ button in the top bar is always reachable. |
 | **Where you are** | The current module is shown with a lighter highlight, bold white text, a white icon and a bar at its edge. If you are inside a submenu, its parent stays open. |
 
 You only see the modules your account may open. The menu never grants access on its own — every screen checks your permissions again when you open it.
@@ -187,10 +187,9 @@ You only see the modules your account may open. The menu never grants access on 
 | What you see | What it is |
 |---|---|
 | Building icon and a name | The **office** you are working in. Every figure on the page belongs to it. Hidden on narrow screens; the Dashboard also names it. |
-| Search box | Looks up **Official Receipts** by OR number or payor. Type and press Enter — you land on Official Receipts with that search applied, and can refine it further there. It appears only if your account may view receipts. |
 | Circle with your initial | Your **account menu**: your name and username, Change Password, and Logout. |
 
-Small screens hide the office and the search to leave room; both remain available from the Dashboard and from Official Receipts.
+Small screens hide the office to leave room; it remains available from the Dashboard.
 
 ### 4.3 Loading Indicator
 
