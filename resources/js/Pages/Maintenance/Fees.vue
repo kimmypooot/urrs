@@ -198,15 +198,19 @@ const subOptions = computed(() => [{ value: '', label: subsOf.value.length ? 'Ch
                 <label for="fee-nature" class="block text-sm font-medium text-text">Nature of Collection <span class="text-danger">*</span></label>
                 <Combobox id="fee-nature" :model-value="form.nature" class="mt-1" :placeholder="form.fund_no ? 'Search by nature or code' : 'Choose a fund first'" required :disabled="!form.fund_no" :options="natureOptions" @update:model-value="chooseNature" />
             </div>
-            <div>
-                <label for="fee-code" class="block text-sm font-medium text-text">Account Code <span class="text-danger">*</span></label>
-                <Combobox id="fee-code" :model-value="form.new_code ? NEW : form.code" class="mt-1" :placeholder="form.fund_no ? 'Choose an account code' : 'Choose a fund first'" required :disabled="!form.fund_no" :options="codeOptions" @update:model-value="chooseCode" />
-                <p v-if="form.errors.code && !form.new_code" class="mt-1 text-sm text-danger-fg">{{ form.errors.code }}</p>
-                <p v-if="form.nature && !series" class="mt-1 text-xs text-text-muted">No reliable numbering pattern to suggest a new code from. Choose an existing code, or add one in Account Codes.</p>
-                <p v-else-if="!form.new_code" class="mt-1 text-xs text-text-muted">A code that already has a fee is updated, not duplicated.</p>
+            <!-- One field for the code: the suggested one, locked, or the list of existing codes. -->
+            <div v-if="form.new_code && series">
+                <TextInput id="fee-new-code" v-model="form.code" label="Account Code" disabled :error="form.errors.code"
+                    :helper-text="`New code, suggested from the existing ones; the last is ${series.last}. It cannot be changed, and is created when you save.`" />
+                <button type="button" class="mt-1 text-sm text-link hover:underline" @click="chooseCode('')">Use an existing code instead</button>
             </div>
-            <TextInput v-if="form.new_code && series" id="fee-new-code" v-model="form.code" label="New Account Code" disabled :error="form.errors.code"
-                :helper-text="`Suggested from the existing codes; the last is ${series.last}. It cannot be changed, and is created when you save.`" />
+            <div v-else>
+                <label for="fee-code" class="block text-sm font-medium text-text">Account Code <span class="text-danger">*</span></label>
+                <Combobox id="fee-code" :model-value="form.code" class="mt-1" :placeholder="form.fund_no ? 'Choose an account code' : 'Choose a fund first'" required :disabled="!form.fund_no" :options="codeOptions" @update:model-value="chooseCode" />
+                <p v-if="form.errors.code" class="mt-1 text-sm text-danger-fg">{{ form.errors.code }}</p>
+                <p v-if="form.nature && !series" class="mt-1 text-xs text-text-muted">No reliable numbering pattern to suggest a new code from. Choose an existing code, or add one in Account Codes.</p>
+                <p v-else class="mt-1 text-xs text-text-muted">A code that already has a fee is updated, not duplicated.</p>
+            </div>
         </template>
         <template v-else>
             <p class="text-sm text-text-muted">Fund {{ form.fund_no }} · code <strong>{{ form.code }}</strong> (cannot be changed)</p>
