@@ -7,15 +7,15 @@ import Icon from '@cscro8/ui/Components/UI/Icon.vue';
 const props = defineProps({ notice: { type: Object, required: true } });
 
 const looks = {
-    danger: { icon: 'exclamationTriangle', panel: 'border-danger-border border-l-danger bg-danger-bg', tag: 'bg-danger text-white', mark: 'text-danger-fg' },
-    warning: { icon: 'exclamationTriangle', panel: 'border-warning-border border-l-warning bg-warning-bg', tag: 'bg-warning text-white', mark: 'text-warning-fg' },
-    info: { icon: 'info', panel: 'border-border border-l-primary bg-surface', tag: 'bg-surface-muted text-text', mark: 'text-link' },
+    danger: { icon: 'exclamationTriangle', panel: 'border-danger-border bg-danger-bg', tag: 'bg-danger text-white', mark: 'text-danger-fg' },
+    warning: { icon: 'exclamationTriangle', panel: 'border-warning-border bg-warning-bg', tag: 'bg-warning text-white', mark: 'text-warning-fg' },
+    info: { icon: 'info', panel: 'border-info-border bg-info-bg', tag: 'bg-surface-muted text-text', mark: 'text-info-fg' },
 };
 const look = computed(() => looks[props.notice.level] ?? looks.info);
 </script>
 
 <template>
-    <div class="flex flex-col gap-3 rounded-xl border border-l-4 px-4 py-3 sm:flex-row sm:items-center" :class="look.panel">
+    <div class="flex flex-col gap-3 rounded-xl border px-4 py-3 sm:flex-row sm:items-center" :class="look.panel">
         <span class="flex shrink-0 items-center gap-2" :class="look.mark">
             <Icon :name="look.icon" size="sm" />
             <span class="rounded px-1.5 py-0.5 text-[0.6875rem] font-semibold tracking-wide whitespace-nowrap uppercase" :class="look.tag">{{ notice.tag }}</span>
