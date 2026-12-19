@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Maintenance;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditEntry;
+use App\Services\AccountCodeSeries;
 use App\Services\Classifications;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -40,6 +42,10 @@ class AccountCodeController extends Controller
             'funds' => DB::table('funds')->orderBy('fund_no')->get(['fund_no', 'fund_desc']),
             'categories' => Classifications::categories(),
             'subcategories' => Classifications::subcategories(),
+            // The natures on file, for the Add window, and the next code of each numbered series.
+            'natures' => DB::table('account_codes')->groupBy('fund_no', 'nature')->orderBy('fund_no')->orderBy('code')
+                ->get(['fund_no', 'nature', DB::raw('MIN(code) AS code'), DB::raw('COUNT(*) AS codes')]),
+            'series' => AccountCodeSeries::all(),
             'canFees' => $request->user()->can('maintenance.fees'),
         ]);
     }
@@ -56,15 +62,38 @@ class AccountCodeController extends Controller
         $data['code'] = strtoupper(trim($data['code']));
         $data['nature'] = trim($data['nature']);
 
-        if (DB::table('account_codes')->where('fund_no', $data['fund_no'])->where('code', $data['code'])->exists()) {
+        $series = AccountCodeSeries::find($data['fund_no'], $data['nature']);
+        if (! $series && DB::table('account_codes')->where('fund_no', $data['fund_no'])->where('code', $data['code'])->exists()) {
             return back()->withErrors(['code' => 'Code already exists for this fund.']);
         }
         if ($error = Classifications::validatePair($data['category_id'] ?? null, $data['subcategory_id'] ?? null)) {
             return back()->withErrors(['category_id' => $error]);
         }
 
-        DB::table('account_codes')->insert($data + ['category_id' => null, 'subcategory_id' => null]);
-        AuditEntry::record('record_add', 'account_codes', "{$data['fund_no']}:{$data['code']}", null, $data, $request->user()->username);
+        try {
+            $refused = DB::transaction(function () use ($data, $series, $request) {
+                if ($series) {
+                    // The code of a numbered series is not the person's to choose: only its next one is saved.
+                    $series = AccountCodeSeries::hold($series);
+                    if (! $series) {
+                        return 'The numbering of these codes has changed. Close this window and try again. Nothing was saved.';
+                    }
+                    if ($why = AccountCodeSeries::refusal($series, $data['code'])) {
+                        return $why;
+                    }
+                    $data['nature'] = $series['nature'];
+                }
+                DB::table('account_codes')->insert($data + ['category_id' => null, 'subcategory_id' => null]);
+                AuditEntry::record('record_add', 'account_codes', "{$data['fund_no']}:{$data['code']}", null, $data, $request->user()->username);
+
+                return null;
+            });
+        } catch (UniqueConstraintViolationException) {
+            $refused = 'Code already exists for this fund.';
+        }
+        if ($refused) {
+            return back()->withErrors(['code' => $refused]);
+        }
 
         return back()->with('status', 'Account code added.');
     }

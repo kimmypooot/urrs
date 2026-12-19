@@ -7,6 +7,7 @@ use App\Models\AuditEntry;
 use App\Models\Fund;
 use App\Models\OrHeader;
 use App\Models\User;
+use App\Services\AccountCodeSeries;
 use App\Services\Classifications;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -161,6 +162,135 @@ class MaintenanceTest extends TestCase
     {
         $this->post('/maintenance/fees', ['fund_no' => '01', 'code' => 'NOPE', 'shrt_desc' => 'X', 'amount' => '1'])->assertSessionHasErrors('code');
         $this->assertDatabaseCount('preset_fees', 0);
+    }
+
+    private function seminars(array $suffixes, string $nature = 'SEMINAR FEES'): void
+    {
+        Fund::forceCreate(['fund_no' => '03', 'fund_desc' => 'TRAINING', 'fund_acct' => '']);
+        $this->code('03', '622-01', $nature);
+        foreach ($suffixes as $n) {
+            $this->code('03', "622-01-{$n}", $nature);
+        }
+    }
+
+    private function newCode(string $code, array $over = [])
+    {
+        return $this->post('/maintenance/fees', $over + ['fund_no' => '03', 'new_code' => true, 'nature' => 'SEMINAR FEES', 'code' => $code, 'shrt_desc' => 'TRAINING', 'amount' => '100']);
+    }
+
+    private function suggested(): ?string
+    {
+        return AccountCodeSeries::find('03', 'SEMINAR FEES')['next'] ?? null;
+    }
+
+    public function test_the_next_code_of_a_series_is_suggested_by_number_in_its_usual_style(): void
+    {
+        $this->seminars(['1', '2', '3', '4', '5', '6', '7', '08']);
+        $this->assertSame('622-01-9', $this->suggested());
+        $this->get('/maintenance/fees')->assertInertia(fn ($page) => $page->has('series', 1)->where('series.0.next', '622-01-9')->where('series.0.last', '622-01-08')->missing('series.0.used'));
+
+        $this->code('03', '622-01-9', 'SEMINAR FEES');
+        $this->code('03', '622-01-10', 'REWORDED ON ITS OWN');   // still a number of the series
+        $this->assertSame('622-01-11', $this->suggested());
+    }
+
+    public function test_a_gap_is_not_offered_and_a_number_on_a_receipt_counts_as_used(): void
+    {
+        $this->seminars(['1', '2', '5']);
+        $this->assertSame('622-01-6', $this->suggested());
+
+        $or = OrHeader::forceCreate(['or_no' => '1', 'or_date' => '2026-01-02', 'or_date_original' => '2026-01-02', 'payor' => 'X', 'fund_no' => '03', 'fund_desc' => 'T', 'total' => 1, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T']);
+        DB::table('or_items')->insert(['header_id' => $or->id, 'or_no' => '1', 'or_date' => '2026-01-02', 'fund_no' => '03', 'fund_desc' => 'T', 'code' => '622-01-7', 'nature' => 'SEMINAR FEES', 'amount' => 1]);
+        $this->assertSame('622-01-8', $this->suggested());
+    }
+
+    public function test_codes_without_a_reliable_pattern_get_no_suggestion(): void
+    {
+        $this->seminars(['1']);
+        $this->assertNull($this->suggested(), 'one code is not a pattern');
+        $this->code('03', '622-01-A', 'SEMINAR FEES');
+        $this->code('03', '622-01-2', 'SEMINAR FEES');
+        $this->assertNull($this->suggested(), 'a lettered code');
+        DB::table('account_codes')->where('code', '622-01-A')->delete();
+        $this->assertSame('622-01-3', $this->suggested());
+
+        DB::table('account_codes')->where('code', 'like', '622-01-%')->delete();
+        $this->code('03', '622-01-01', 'SEMINAR FEES');
+        $this->code('03', '622-01-02', 'SEMINAR FEES');
+        $this->assertNull($this->suggested(), 'a zero-padded series');
+
+        foreach (['614-12' => 'OTHER', '614-12-1' => 'EVALUATION', '614-12-2' => 'PROCESSING', '642-01' => 'ROOM A', '642-02' => 'ROOM B'] as $code => $nature) {
+            $this->code('03', $code, $nature);
+        }
+        $this->assertSame([], AccountCodeSeries::all());
+        $this->newCode('622-01-3')->assertSessionHasErrors('code');
+        $this->assertDatabaseMissing('account_codes', ['code' => '622-01-3']);
+    }
+
+    public function test_the_new_code_and_its_fee_are_saved_together(): void
+    {
+        $this->seminars(['1', '2']);
+        $cat = $this->category();
+
+        $this->newCode('622-01-3', ['category_id' => $cat, 'or_description' => " Orientation   on the ORA \r\n(May 4-7, 2026) "])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('account_codes', ['fund_no' => '03', 'code' => '622-01-3', 'nature' => 'SEMINAR FEES', 'category_id' => $cat]);
+        $this->assertDatabaseHas('preset_fees', ['fund_no' => '03', 'code' => '622-01-3', 'or_description' => "Orientation on the ORA\n(May 4-7, 2026)"]);
+        $this->assertSame(2, DB::table('audit_log')->where('record_key', '03:622-01-3')->count());
+    }
+
+    public function test_any_new_code_but_the_next_is_refused_and_nothing_is_saved(): void
+    {
+        $this->seminars(['1', '2', '08']);
+        DB::table('preset_fees')->insert(['fund_no' => '03', 'code' => '622-01-2', 'shrt_desc' => 'KEEP ME', 'amount' => 1]);
+
+        foreach (['622-01-2', '622-01-8', '622-01-10', '622-01-09', '622-02-1', '999'] as $code) {
+            $this->newCode($code)->assertSessionHasErrors(['code' => "{$code} is not the next code of this nature. The next is 622-01-9. Nothing was saved; check the code and save again."]);
+        }
+        $this->actingAs(User::factory()->create());
+        $this->newCode('622-01-9')->assertForbidden();
+        $this->assertSame(4, DB::table('account_codes')->count());
+        $this->assertSame(['KEEP ME'], DB::table('preset_fees')->pluck('shrt_desc')->all());
+    }
+
+    public function test_add_account_code_takes_only_the_next_code_of_a_series(): void
+    {
+        $this->seminars(['1', '2']);
+        $cat = $this->category();
+        DB::table('account_codes')->where('code', '622-01')->update(['category_id' => $cat]);
+        $this->get('/maintenance/codes')->assertInertia(fn ($page) => $page->where('series.0.next', '622-01-3')->where('series.0.category_id', $cat)->missing('series.0.used')
+            ->where('natures.0.nature', 'SEMINAR FEES')->where('natures.0.codes', 3));
+
+        $add = fn (string $code, string $nature = 'seminar  fees') => $this->post('/maintenance/codes', ['fund_no' => '03', 'code' => $code, 'nature' => $nature]);
+        foreach (['622-01-2', '622-01-4', '999'] as $other) {
+            $add($other)->assertSessionHasErrors('code');
+        }
+        $this->assertSame(3, DB::table('account_codes')->count());
+
+        $add('622-01-3')->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('account_codes', ['code' => '622-01-3', 'nature' => 'SEMINAR FEES']);
+        $this->assertSame(1, DB::table('audit_log')->where('record_key', '03:622-01-3')->count());
+
+        // Any other nature keeps a typed code.
+        $add('700', 'SOMETHING NEW')->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('account_codes', ['code' => '700', 'nature' => 'SOMETHING NEW']);
+    }
+
+    public function test_the_default_or_description_is_edited_cleared_and_limited(): void
+    {
+        $this->code();
+        $this->code('01', '613-01', 'CERTIFICATION');
+        $fee = ['fund_no' => '01', 'code' => '100', 'nature' => 'FEE', 'shrt_desc' => 'Fee', 'amount' => '5'];
+
+        $this->post('/maintenance/fees', $fee + ['or_description' => str_repeat('x', 100)])->assertSessionHasNoErrors();
+        $this->put('/maintenance/fees', $fee + ['or_description' => str_repeat('x', 101)])->assertSessionHasErrors('or_description');
+        $this->put('/maintenance/fees', $fee + ['or_description' => 'Shorter'])->assertSessionHasNoErrors();
+        $this->assertSame('Shorter', DB::table('preset_fees')->value('or_description'));
+        $this->put('/maintenance/fees', $fee + ['or_description' => ' '])->assertSessionHasNoErrors();
+        $this->assertNull(DB::table('preset_fees')->value('or_description'));
+
+        // A 613-series description also carries "(N copies)".
+        $this->post('/maintenance/fees', ['code' => '613-01', 'or_description' => str_repeat('x', 87)] + $fee)->assertSessionHasErrors('or_description');
+        $this->post('/maintenance/fees', ['code' => '613-01', 'or_description' => str_repeat('x', 86)] + $fee)->assertSessionHasNoErrors();
     }
 
     public function test_signatories_are_removed_by_hiding_them_and_defaults_are_saved(): void

@@ -88,7 +88,7 @@ class DataSyncTest extends TestCase
 
     public function test_codes_and_fees_export_and_merge_back_with_the_confirmation_word(): void
     {
-        DB::table('preset_fees')->insert(['fund_no' => '01', 'code' => 'AUTH', 'shrt_desc' => 'AUTH', 'amount' => 50, 'need_payee' => 1]);
+        DB::table('preset_fees')->insert(['fund_no' => '01', 'code' => 'AUTH', 'shrt_desc' => 'AUTH', 'amount' => 50, 'need_payee' => 1, 'or_description' => "Authentication\nof records"]);
         $csv = $this->get('/maintenance/data/export-codes')->assertOk()->streamedContent();
         $this->assertStringContainsString('need_payee', $csv);
 
@@ -99,11 +99,13 @@ class DataSyncTest extends TestCase
 
         $this->post('/maintenance/data/import-codes', ['csv_codes' => $this->csv($csv), 'confirm' => 'MERGE'])->assertSessionHas('result', fn ($r) => $r['ok'] && $r['codesInserted'] === 1 && $r['feesInserted'] === 1);
         $this->assertSame(1, (int) DB::table('preset_fees')->value('need_payee'));
+        $this->assertSame("Authentication\nof records", DB::table('preset_fees')->value('or_description'));
 
         // an old-format file (no flag columns) updates the amount and keeps the flag
         $old = "##SECTION,account_codes,v1\nfund_no,code,nature\n01,AUTH,AUTHENTICATION\n##SECTION,preset_fees,v1\nfund_no,code,shrt_desc,amount,need_payee\n01,AUTH,AUTH,75\n";
         $this->post('/maintenance/data/import-codes', ['csv_codes' => $this->csv($old), 'confirm' => 'MERGE'])->assertSessionHas('result', fn ($r) => $r['feesUpdated'] === 1);
         $this->assertEquals([75.0, 1], [(float) DB::table('preset_fees')->value('amount'), (int) DB::table('preset_fees')->value('need_payee')]);
+        $this->assertSame("Authentication\nof records", DB::table('preset_fees')->value('or_description'));
     }
 
     public function test_a_wrong_row_in_a_codes_file_changes_nothing(): void

@@ -375,8 +375,8 @@ class OrController extends Controller
         return response()->json(DB::table('account_codes as ac')
             ->leftJoin('preset_fees as pf', fn ($j) => $j->on('pf.fund_no', 'ac.fund_no')->on('pf.code', 'ac.code'))
             ->where('ac.fund_no', $fundNo)->orderBy('ac.code')
-            ->get(['ac.code', 'ac.nature', DB::raw("COALESCE(pf.shrt_desc, '') AS shrt_desc"), DB::raw('COALESCE(pf.amount, 0) AS price'), DB::raw('COALESCE(pf.need_payee, 0) AS need_payee'), DB::raw('COALESCE(pf.allow_multiple_copies, 1) AS multi')])
-            ->map(fn ($c) => ['code' => $c->code, 'nature' => $c->nature, 'shrt_desc' => $c->shrt_desc, 'price' => (float) $c->price, 'need_payee' => (bool) $c->need_payee, 'multi' => (bool) $c->multi])->all());
+            ->get(['ac.code', 'ac.nature', DB::raw("COALESCE(pf.shrt_desc, '') AS shrt_desc"), DB::raw("COALESCE(NULLIF(pf.or_description, ''), pf.shrt_desc, '') AS descript"), DB::raw('COALESCE(pf.amount, 0) AS price'), DB::raw('COALESCE(pf.need_payee, 0) AS need_payee'), DB::raw('COALESCE(pf.allow_multiple_copies, 1) AS multi')])
+            ->map(fn ($c) => ['code' => $c->code, 'nature' => $c->nature, 'shrt_desc' => $c->shrt_desc, 'descript' => $c->descript, 'price' => (float) $c->price, 'need_payee' => (bool) $c->need_payee, 'multi' => (bool) $c->multi])->all());
     }
 
     /** How many copies a saved line was for: the "(N copies)" in its description, else its amount over the preset price when that divides exactly. */

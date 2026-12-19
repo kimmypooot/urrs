@@ -4,6 +4,8 @@ import { Head, router, useForm } from '@inertiajs/vue3';
 import Select from '@cscro8/ui/Components/Forms/Select.vue';
 import Combobox from '@cscro8/ui/Components/Forms/Combobox.vue';
 import Switch from '@cscro8/ui/Components/Forms/Switch.vue';
+import FormGroup from '@cscro8/ui/Components/Forms/FormGroup.vue';
+import Textarea from '@cscro8/ui/Components/Forms/Textarea.vue';
 import TextInput from '@cscro8/ui/Components/Forms/TextInput.vue';
 import ActionButton from '@cscro8/ui/Components/UI/ActionButton.vue';
 import Badge from '@cscro8/ui/Components/UI/Badge.vue';
@@ -26,6 +28,8 @@ const props = defineProps({
     filters: { type: Object, required: true },
     funds: { type: Array, required: true },
     codes: { type: Array, required: true },
+    /** The numbered series a new code may continue, each with its next code. */
+    series: { type: Array, default: () => [] },
     categories: { type: Array, required: true },
     subcategories: { type: Array, required: true },
     additionalFund: { type: String, required: true },
@@ -39,7 +43,7 @@ watch(fundFilter, (value) =>
 
 const editing = ref(null); // null, 'new', or the fee being edited
 const form = useForm({
-    fund_no: '', code: '', nature: '', shrt_desc: '', amount: '0.00', need_payee: false, allow_multiple_copies: true,
+    fund_no: '', code: '', new_code: false, nature: '', shrt_desc: '', or_description: '', amount: '0.00', need_payee: false, allow_multiple_copies: true,
     with_legal_research: false, with_photo_capture: false, category_id: '', subcategory_id: '',
 });
 const subsOf = computed(() => props.subcategories.filter((s) => String(s.category_id) === String(form.category_id)));
@@ -47,19 +51,41 @@ watch(() => form.category_id, () => {
     if (!subsOf.value.some((s) => String(s.id) === String(form.subcategory_id))) form.subcategory_id = '';
 });
 
+const NEW = '+new'; // the list entry for the series' next code; no account code can be this
 const codesOfFund = computed(() => props.codes.filter((c) => c.fund_no === form.fund_no));
+const codesOfNature = computed(() => codesOfFund.value.filter((c) => !form.nature || c.nature === form.nature));
+const series = computed(() => props.series.find((s) => s.fund_no === form.fund_no && s.nature === form.nature.trim()));
+const classifyAs = (row) => {
+    form.category_id = row.category_id ?? '';
+    // The category watcher clears an unrelated subcategory, so set it after the tick.
+    queueMicrotask(() => (form.subcategory_id = row.subcategory_id ?? ''));
+};
 const chooseCode = (code) => {
-    form.code = code;
-    const row = props.codes.find((c) => c.fund_no === form.fund_no && c.code === code);
+    form.clearErrors('code');
+    form.new_code = code === NEW;
+    form.code = form.new_code ? series.value.next : code;
+    // A new code starts with the classification of the code its series is under.
+    const row = codesOfFund.value.find((c) => c.code === (form.new_code ? series.value.base : code));
     if (row) {
-        form.category_id = row.category_id ?? '';
-        // The category watcher clears an unrelated subcategory, so set it after the tick.
-        queueMicrotask(() => (form.subcategory_id = row.subcategory_id ?? ''));
+        form.nature = row.nature;
+        classifyAs(row);
     }
+};
+// Someone else took the number and the page was refreshed: follow the series to its next one.
+watch(() => series.value?.next, (next) => {
+    if (form.new_code && next) form.code = next;
+});
+const chooseNature = (nature) => {
+    form.nature = nature;
+    const only = codesOfNature.value.length === 1 ? codesOfNature.value[0].code : '';
+    chooseCode(series.value ? NEW : only);
 };
 const chooseFund = (fund) => {
     form.fund_no = fund;
+    form.nature = '';
     form.code = '';
+    form.new_code = false;
+    form.clearErrors('code');
     if (fund !== props.additionalFund) form.with_legal_research = form.with_photo_capture = false;
 };
 
@@ -68,7 +94,7 @@ const open = (fee = null, preset = null) => {
     form.clearErrors();
     if (fee) {
         Object.assign(form, {
-            fund_no: fee.fund_no, code: fee.code, nature: fee.nature, shrt_desc: fee.shrt_desc, amount: Number(fee.amount).toFixed(2),
+            fund_no: fee.fund_no, code: fee.code, nature: fee.nature, shrt_desc: fee.shrt_desc, or_description: fee.or_description ?? '', amount: Number(fee.amount).toFixed(2),
             need_payee: !!fee.need_payee, allow_multiple_copies: !!fee.allow_multiple_copies, with_legal_research: !!fee.with_legal_research,
             with_photo_capture: !!fee.with_photo_capture, category_id: fee.category_id ?? '',
         });
@@ -111,7 +137,16 @@ const optionsOf = (row) => [
 ].filter(Boolean);
 
 const fundOptions = computed(() => props.funds.map((f) => ({ value: f.fund_no, label: `${f.fund_no} — ${f.fund_desc}` })));
-const codeOptions = computed(() => codesOfFund.value.map((c) => ({ value: c.code, label: `${c.code} — ${c.nature}` })));
+const natureOptions = computed(() => {
+    const codesOf = new Map();
+    codesOfFund.value.forEach((c) => codesOf.set(c.nature, [...(codesOf.get(c.nature) ?? []), c.code]));
+    return [...codesOf].map(([nature, codes]) => ({ value: nature, label: `${nature} (${codes.length === 1 ? codes[0] : `${codes[0]}, ${codes.length} codes`})` }));
+});
+const codeOptions = computed(() => [
+    ...(series.value ? [{ value: NEW, label: `New code: ${series.value.next} (suggested)` }] : []),
+    ...codesOfNature.value.map((c) => ({ value: c.code, label: `${c.code} — ${c.fee ? `${c.fee} (has a fee: saving updates it)` : c.nature}` })),
+]);
+const descriptionMax = computed(() => (form.code.trim().startsWith('613') ? 86 : 100));
 const categoryOptions = computed(() => [{ value: '', label: 'No category' }, ...props.categories.map((c) => ({ value: c.id, label: c.name }))]);
 const subOptions = computed(() => [{ value: '', label: subsOf.value.length ? 'Choose a subcategory' : 'None for this category' }, ...subsOf.value.map((s) => ({ value: s.id, label: s.name }))]);
 </script>
@@ -160,17 +195,29 @@ const subOptions = computed(() => [{ value: '', label: subsOf.value.length ? 'Ch
                 <Combobox id="fee-fund" :model-value="form.fund_no" class="mt-1" placeholder="Choose a fund" required :options="fundOptions" @update:model-value="chooseFund" />
             </div>
             <div>
-                <label for="fee-code" class="block text-sm font-medium text-text">Account Code <span class="text-danger">*</span></label>
-                <Combobox id="fee-code" :model-value="form.code" class="mt-1" :placeholder="form.fund_no ? 'Choose an account code' : 'Choose a fund first'" required :disabled="!form.fund_no" :options="codeOptions" @update:model-value="chooseCode" />
-                <p v-if="form.errors.code" class="mt-1 text-sm text-danger-fg">{{ form.errors.code }}</p>
-                <p class="mt-1 text-xs text-text-muted">A code that already has a fee is updated, not duplicated.</p>
+                <label for="fee-nature" class="block text-sm font-medium text-text">Nature of Collection <span class="text-danger">*</span></label>
+                <Combobox id="fee-nature" :model-value="form.nature" class="mt-1" :placeholder="form.fund_no ? 'Search by nature or code' : 'Choose a fund first'" required :disabled="!form.fund_no" :options="natureOptions" @update:model-value="chooseNature" />
             </div>
+            <div>
+                <label for="fee-code" class="block text-sm font-medium text-text">Account Code <span class="text-danger">*</span></label>
+                <Combobox id="fee-code" :model-value="form.new_code ? NEW : form.code" class="mt-1" :placeholder="form.fund_no ? 'Choose an account code' : 'Choose a fund first'" required :disabled="!form.fund_no" :options="codeOptions" @update:model-value="chooseCode" />
+                <p v-if="form.errors.code && !form.new_code" class="mt-1 text-sm text-danger-fg">{{ form.errors.code }}</p>
+                <p v-if="form.nature && !series" class="mt-1 text-xs text-text-muted">No reliable numbering pattern to suggest a new code from. Choose an existing code, or add one in Account Codes.</p>
+                <p v-else-if="!form.new_code" class="mt-1 text-xs text-text-muted">A code that already has a fee is updated, not duplicated.</p>
+            </div>
+            <TextInput v-if="form.new_code && series" id="fee-new-code" v-model="form.code" label="New Account Code" disabled :error="form.errors.code"
+                :helper-text="`Suggested from the existing codes; the last is ${series.last}. It cannot be changed, and is created when you save.`" />
         </template>
         <template v-else>
             <p class="text-sm text-text-muted">Fund {{ form.fund_no }} · code <strong>{{ form.code }}</strong> (cannot be changed)</p>
             <TextInput id="nature" v-model="form.nature" label="Nature of Collection" required maxlength="75" helper-text="Updates the account code description used on official receipts." :error="form.errors.nature" />
         </template>
         <TextInput id="shrt_desc" v-model="form.shrt_desc" label="Short Description / Picker Label" required maxlength="30" :error="form.errors.shrt_desc" />
+        <FormGroup id="or_description" label="OR Description (Default)" :error="form.errors.or_description">
+            <Textarea id="or_description" v-model="form.or_description" :rows="2" :maxlength="descriptionMax" :invalid="Boolean(form.errors.or_description)" />
+            <p class="mt-1 text-xs text-text-muted">Fills the description on new receipts; it can still be changed on each one. Leave blank to use the Picker Label. Receipts already issued are not changed.</p>
+            <p v-if="form.or_description.length > 42" class="mt-1 text-xs text-warning-fg">The LX-300 printer fits about 42 characters. Longer text may be cut on its printout.</p>
+        </FormGroup>
         <TextInput id="amount" v-model="form.amount" type="number" label="Preset Amount" step="0.01" min="0" helper-text="0.00 means the amount is entered on each receipt." :error="form.errors.amount" />
         <Switch id="need_payee" v-model="form.need_payee" label="Require individual payee names" description="For training programs and group registrations where each name must appear on the receipt. No effect on 613-series codes." />
         <Switch id="allow_multiple_copies" v-model="form.allow_multiple_copies" label="Allow multiple copies" description="Off fixes Copies at 1 for this fee on the receipt form; a receipt asking for more is refused. Receipts already issued are not changed." />

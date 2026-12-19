@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditEntry;
 use App\Services\DataSync;
+use App\Support\OrDescription;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -43,9 +44,9 @@ class CodeTransferController extends Controller
                 DataSync::put($out, [$c->fund_no, $c->code, $c->nature]);
             }
             DataSync::put($out, ['##SECTION', 'preset_fees', 'v1']);
-            DataSync::put($out, ['fund_no', 'code', 'shrt_desc', 'amount', ...self::FLAGS]);
+            DataSync::put($out, ['fund_no', 'code', 'shrt_desc', 'amount', ...self::FLAGS, 'or_description']);
             foreach (DB::table('preset_fees')->orderBy('fund_no')->orderBy('code')->get() as $f) {
-                DataSync::put($out, [$f->fund_no, $f->code, $f->shrt_desc, $f->amount, ...array_map(fn ($k) => (int) $f->{$k}, self::FLAGS)]);
+                DataSync::put($out, [$f->fund_no, $f->code, $f->shrt_desc, $f->amount, ...array_map(fn ($k) => (int) $f->{$k}, self::FLAGS), $f->or_description ?? '']);
             }
             fclose($out);
         }, 'urrs_codes_fees_'.date('Ymd_His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'no-store']);
@@ -78,6 +79,8 @@ class CodeTransferController extends Controller
                 $errors[] = "Line {$line}: unknown fund '{$r['fund_no']}'.";
             } elseif ($section === 'preset_fees' && ! is_numeric($r['amount'] ?? '')) {
                 $errors[] = "Line {$line}: preset fee amount '".($r['amount'] ?? '')."' is not numeric.";
+            } elseif ($section === 'preset_fees' && mb_strlen(OrDescription::normalize($r['or_description'] ?? '')) > OrDescription::maxDefault($r['code'])) {
+                $errors[] = "Line {$line}: the OR description is longer than ".OrDescription::maxDefault($r['code']).' characters.';
             } else {
                 ${$section === 'account_codes' ? 'codes' : 'fees'}[] = $r;
             }
@@ -111,6 +114,10 @@ class CodeTransferController extends Controller
                     $vals = ['shrt_desc' => $r['shrt_desc'] ?? '', 'amount' => (float) $r['amount']];
                     foreach (self::FLAGS as $k) {
                         isset($r[$k]) && $r[$k] !== '' && $vals[$k] = (int) $r[$k];
+                    }
+                    // So does the default OR description: files from before it existed do not have the column.
+                    if (($text = OrDescription::normalize($r['or_description'] ?? '')) !== '') {
+                        $vals['or_description'] = $text;
                     }
                     $q = DB::table('preset_fees')->where(['fund_no' => $r['fund_no'], 'code' => $r['code']]);
                     if ($q->exists()) {

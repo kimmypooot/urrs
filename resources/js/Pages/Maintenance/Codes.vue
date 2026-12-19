@@ -26,6 +26,10 @@ const props = defineProps({
     funds: { type: Array, required: true },
     categories: { type: Array, required: true },
     subcategories: { type: Array, required: true },
+    /** Natures of collection on file, per fund, with their first code and how many they have. */
+    natures: { type: Array, default: () => [] },
+    /** The numbered series, each with its next code. */
+    series: { type: Array, default: () => [] },
     canFees: { type: Boolean, default: false },
 });
 
@@ -39,6 +43,20 @@ const form = useForm({ fund_no: '', code: '', nature: '', category_id: '', subca
 const subsOf = computed(() => props.subcategories.filter((s) => String(s.category_id) === String(form.category_id)));
 watch(() => form.category_id, () => {
     if (!subsOf.value.some((s) => String(s.id) === String(form.subcategory_id))) form.subcategory_id = '';
+});
+
+// Adding under a nature whose codes are numbered: the next code is filled in and cannot be changed (the server takes no other).
+const tidy = (nature) => nature.trim().replace(/\s+/g, ' ').toUpperCase();
+const series = computed(() => (editing.value === 'new' ? props.series.find((s) => s.fund_no === form.fund_no && tidy(s.nature) === tidy(form.nature)) : undefined));
+watch(series, (now, before) => {
+    if (editing.value !== 'new') return;
+    if (now) form.code = now.next; // also when someone else took the number and the page was refreshed
+    else if (before) form.code = '';
+    if (now?.base === before?.base && now?.fund_no === before?.fund_no) return;
+    form.clearErrors('code');
+    form.category_id = now?.category_id ?? '';
+    // The category watcher clears an unrelated subcategory, so set it after the tick.
+    queueMicrotask(() => (form.subcategory_id = now?.subcategory_id ?? ''));
 });
 
 const open = (row = null) => {
@@ -79,6 +97,7 @@ const columns = [
     { key: 'actions', label: '', sortable: false, export: false, align: 'center', width: '6rem' },
 ];
 const fundOptions = computed(() => props.funds.map((f) => ({ value: f.fund_no, label: `${f.fund_no} — ${f.fund_desc}` })));
+const natureOptions = computed(() => props.natures.filter((n) => n.fund_no === form.fund_no).map((n) => ({ value: n.nature, label: `${n.nature} (${n.code}${n.codes > 1 ? `, ${n.codes} codes` : ''})` })));
 const categoryOptions = computed(() => [{ value: '', label: 'No category' }, ...props.categories.map((c) => ({ value: c.id, label: c.name }))]);
 const subOptions = computed(() => [{ value: '', label: subsOf.value.length ? 'Choose a subcategory' : 'None for this category' }, ...subsOf.value.map((s) => ({ value: s.id, label: s.name }))]);
 </script>
@@ -121,10 +140,16 @@ const subOptions = computed(() => [{ value: '', label: subsOf.value.length ? 'Ch
                 <Combobox id="code-fund" v-model="form.fund_no" class="mt-1" placeholder="Choose a fund" required :options="fundOptions" />
                 <p v-if="form.errors.fund_no" class="mt-1 text-sm text-danger-fg">{{ form.errors.fund_no }}</p>
             </div>
-            <TextInput id="code" v-model="form.code" label="Account Code" required maxlength="20" placeholder="e.g. 614-14" :error="form.errors.code" class="uppercase" />
+            <div>
+                <label for="code-nature" class="block text-sm font-medium text-text">Nature of Collection <span class="text-danger">*</span></label>
+                <Combobox id="code-nature" v-model="form.nature" class="mt-1" allow-custom maxlength="75" :placeholder="form.fund_no ? 'Search, or type a new one' : 'Choose a fund first'" required :disabled="!form.fund_no" :options="natureOptions" :invalid="Boolean(form.errors.nature)" empty-text="New nature: keep typing" />
+                <p v-if="form.errors.nature" class="mt-1 text-sm text-danger-fg">{{ form.errors.nature }}</p>
+            </div>
+            <TextInput id="code" v-model="form.code" label="Account Code" required maxlength="20" :placeholder="series ? null : 'e.g. 614-14'" :disabled="Boolean(series)" :error="form.errors.code" class="[&_input]:uppercase"
+                :helper-text="series ? `Suggested from the existing codes; the last is ${series.last}. It cannot be changed.` : 'No code is suggested for this nature. Type the account code.'" />
         </template>
         <p v-else class="text-sm text-text-muted">Fund {{ form.fund_no }} · code <strong>{{ form.code }}</strong> (cannot be changed)</p>
-        <TextInput id="nature" v-model="form.nature" label="Nature of Collection" required maxlength="75" :error="form.errors.nature" />
+        <TextInput v-if="editing !== 'new'" id="nature" v-model="form.nature" label="Nature of Collection" required maxlength="75" :error="form.errors.nature" />
         <div class="grid gap-4 sm:grid-cols-2">
             <div>
                 <label for="code-category" class="block text-sm font-medium text-text">Category</label>

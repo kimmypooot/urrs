@@ -591,11 +591,17 @@ A cancelled OR is still counted in a fund's Total ORs Issued because the receipt
 
 Go to Maintenance, then Account Codes to add, edit, or search account codes. Each code is linked to a fund and carries a Nature of Collection description.
 
+**Adding a code.** Choose the fund, then choose or type the Nature of Collection. When the codes of that nature are numbered one after the other (as the seminar fees are), the next code is filled in and cannot be changed. For any other nature, type the code yourself.
+
 When you create a new account code and you have permission to manage Preset Fees, the system will offer to take you directly to the Preset Fees screen to set the standard amount for the new code. This guided workflow saves time and prevents orphaned codes without fees.
 
 ### 9.2 Preset Fees
 
 Go to Maintenance, then Preset Fees to manage the standard amounts and labels for each account code. The Preset Fee Description is the label that appears in the OR picker and on the OR list's Description column.
+
+**Adding a fee.** Choose the fund, then the Nature of Collection. When the codes of that nature are numbered one after the other (as the seminar fees are: 622-01-1, 622-01-2 and so on), the form fills in the next code, which cannot be changed. It follows the existing codes and is not an official approval. Saving creates the account code and its fee together. For any other nature, choose an existing code, or add one in Account Codes first.
+
+**OR Description (Default).** Optional, up to 100 characters (86 on 613-series codes). It fills the Description when the fee is chosen on a receipt, where it can still be changed for that receipt only. When it is blank, the Picker Label is used. Changing it does not change receipts already issued.
 
 To take individual participant names for a fee (for example, Training Fund examination fees), turn on **Require Individual Payee Names?** for that fee. The Participants section then appears on the OR form whenever an OR includes that fee, with one box per copy (one box for one copy). The names are optional: a box left blank is not saved or printed.
 

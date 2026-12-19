@@ -117,7 +117,7 @@ final class AdditionalFees
 
                     continue;
                 }
-                $implied[$code] = ['code' => $code, 'nature' => $row->nature, 'descript' => $row->shrt_desc, 'amount' => (float) $row->amount, 'origin' => 'system'];
+                $implied[$code] = ['code' => $code, 'nature' => $row->nature, 'descript' => $row->descript, 'amount' => (float) $row->amount, 'origin' => 'system'];
             }
         }
 
@@ -129,6 +129,6 @@ final class AdditionalFees
         return DB::table('account_codes as ac')
             ->leftJoin('preset_fees as pf', fn ($j) => $j->on('pf.fund_no', 'ac.fund_no')->on('pf.code', 'ac.code'))
             ->where(['ac.fund_no' => self::FUND, 'ac.code' => $code])
-            ->first(['ac.nature', DB::raw('COALESCE(pf.shrt_desc, ac.nature) AS shrt_desc'), DB::raw('COALESCE(pf.amount, 0) AS amount')]);
+            ->first(['ac.nature', DB::raw("COALESCE(NULLIF(pf.or_description, ''), pf.shrt_desc, ac.nature) AS descript"), DB::raw('COALESCE(pf.amount, 0) AS amount')]);
     }
 }

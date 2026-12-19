@@ -11,6 +11,12 @@ final class OrDescription
     /** Characters allowed in one description; a manual line break counts as one. */
     public const MAX = 100;
 
+    /** Characters allowed in a fee's default: on a 613-series code it leaves room for the longest copy count, " (9999 copies)". */
+    public static function maxDefault(string $code): int
+    {
+        return str_starts_with(trim($code), '613') ? self::MAX - 14 : self::MAX;
+    }
+
     public static function normalize(string $raw): string
     {
         $lines = [];

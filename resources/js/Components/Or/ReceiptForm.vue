@@ -13,7 +13,7 @@ import Textarea from '@cscro8/ui/Components/Forms/Textarea.vue';
 /**
  * The receipt form, shared by Issue and Edit. The server re-checks every rule
  * (it cannot be bypassed here). Picking an account code fills the
- * line from its preset fee, as the issue form does: the amount is the price
+ * line from its preset fee: its description, and as the amount the price
  * times the copies, and a 613-series description carries "(N copies)".
  */
 const props = defineProps({
@@ -78,19 +78,25 @@ const officerOptions = computed(() => {
     return names.map((n) => ({ value: n, label: n }));
 });
 
-const describe = (line, c) => {
-    const base = c?.shrt_desc ?? '';
-    line.descript = base && is613(line.code) ? `${base} (${line.qty} cop${line.qty === 1 ? 'y' : 'ies'})` : base;
+const copies = (qty) => ` (${qty} cop${qty === 1 ? 'y' : 'ies'})`;
+/** The description a fee fills in: its default OR description, else its picker label. */
+const autoText = (code, qty) => {
+    const base = catalog.value[code]?.descript ?? '';
+    return base && is613(code) ? base + copies(qty) : base;
 };
 
 function pickCode(line, code) {
     const c = catalog.value[code];
+    const typed = (line.descript ?? '').trim();
+    const wasFilled = typed === autoText(line.code, line.qty);
     line.code = code;
     line.origin = 'user';
     if (!c) return;
     line.nature = c.nature;
     line.qty = 1;
-    describe(line, c);
+    // A code with no fee has nothing to fill in: what the person typed stays, what another fee filled in goes.
+    const text = autoText(code, 1);
+    if (text || wasFilled) line.descript = text;
     if (c.price > 0) line.amount = c.price.toFixed(2);
 }
 
@@ -98,7 +104,9 @@ function setQty(line, value) {
     const c = catalog.value[line.code];
     line.qty = Math.max(1, parseInt(value) || 1);
     if (c?.price > 0) line.amount = (line.qty * c.price).toFixed(2);
-    if (c) describe(line, c);
+    // Only the copy count follows Copies; the words, typed or filled in, are left alone.
+    const words = (line.descript ?? '').replace(/\s*\(\d+ cop(?:y|ies)\)$/i, '');
+    if (is613(line.code) && words) line.descript = words + copies(line.qty);
 }
 
 const blankLine = () => ({ code: '', nature: '', descript: '', amount: '', origin: 'user', qty: 1 });

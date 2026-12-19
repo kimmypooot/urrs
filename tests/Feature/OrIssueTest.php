@@ -227,6 +227,25 @@ class OrIssueTest extends TestCase
         $this->assertSame([['500', '500.00'], ['628-06-01', '50.00']], $second->items()->orderBy('id')->get()->map(fn ($i) => [$i->code, $i->amount])->all());
     }
 
+    public function test_a_fee_fills_its_default_description_and_a_receipt_never_changes_the_fee(): void
+    {
+        $this->range();
+        DB::table('account_codes')->insert(['fund_no' => '02', 'code' => '900', 'nature' => 'NO FEE']);
+        DB::table('preset_fees')->where('code', '500')->update(['or_description' => 'Examination fee, March 2026']);
+        DB::table('preset_fees')->where('code', '628-06-01')->update(['or_description' => 'Legal research']);
+
+        $codes = collect($this->actingAs($this->user)->getJson('/or/codes?fund_no=02')->assertOk()->json())->pluck('descript', 'code');
+        $this->assertSame(['Examination fee, March 2026', 'PHOTO', ''], [$codes['500'], $codes['680'], $codes['900']]);
+
+        $this->issue(['fund_no' => '02', 'items' => [['code' => '500', 'nature' => 'EXAM FEE', 'descript' => 'Typed for this one', 'amount' => 500, 'qty' => 1]]]);
+        $or = OrHeader::sole();
+        $this->assertSame(['Typed for this one', 'Legal research'], $or->items()->orderBy('id')->pluck('descript')->all());
+        $this->assertSame('Examination fee, March 2026', DB::table('preset_fees')->where('code', '500')->value('or_description'));
+
+        DB::table('preset_fees')->update(['or_description' => 'Changed later']);
+        $this->assertSame(['Typed for this one', 'Legal research'], $or->items()->orderBy('id')->pluck('descript')->all());
+    }
+
     public function test_the_form_offers_the_next_number_the_funds_and_the_default(): void
     {
         $this->range('0100', '0200', '0150');
