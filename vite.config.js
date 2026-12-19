@@ -23,6 +23,11 @@ export default defineConfig({
         // Inertia but carries no copy: resolve them from this app, so the page
         // has exactly one Vue.
         dedupe: ['vue', '@inertiajs/vue3'],
+        // node_modules/@cscro8/ui is a symlink to ../csc-ui, which has no
+        // node_modules of its own. Without this, Vite resolves imports from
+        // the symlink's real path and misses this app's node_modules when
+        // looking up csc-ui's own dependencies (e.g. @vuepic/vue-datepicker).
+        preserveSymlinks: true,
     },
     server: {
         host: 'localhost',
