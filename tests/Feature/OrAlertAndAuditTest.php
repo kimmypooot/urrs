@@ -123,7 +123,7 @@ class OrAlertAndAuditTest extends TestCase
         $props = $this->get('/or/create')->viewData('page')['props']['issue'];
         $this->assertSame('low', $props['inventory']['status']);
         $this->assertTrue($props['lowAlert']['due']);
-        $this->assertSame('Low Official Receipt Number Alert', $this->get('/dashboard')->viewData('page')['props']['orNotice']['title']);
+        $this->assertContains('Low Official Receipt Number Alert', array_column($this->get('/dashboard')->viewData('page')['props']['notices'], 'title'));
 
         $this->post('/or/low-alert', ['range_id' => $id, 'mark' => $props['lowAlert']['mark'], 'remaining' => 6])->assertRedirect();
         $this->assertDatabaseHas('or_low_alert_acks', ['username' => $user->username, 'range_id' => $id]);

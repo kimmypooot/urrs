@@ -114,26 +114,28 @@ You will only see menu items you have permission to access. Contact your adminis
 
 The Dashboard is assembled from your permissions, so two staff members may see different panels.
 
-**Top of the page.** Your name, the active office, the **current reporting period** (the same period used by the reports, §6.2) and today's date, with the single action you are most likely to need. For staff who issue receipts that is **Issue Official Receipt**; for others it is the first report they are allowed to open.
+**Top of the page.** Your name and role, the office shown, the **current reporting period** (the same period used by the reports, §6.2) and today's date, with the single action you are most likely to need. For staff who issue receipts that is **Issue Official Receipt**; for others it is the first report they are allowed to open. **Alt+I** opens Issue Official Receipt from the Dashboard, and **Refresh** reads the figures again.
 
 **Figures for the current reporting period.**
 
 | Card | What it shows |
 |------|---------------|
+| Today | Collections for today, the number of receipts issued today, and any cancelled. Click it to open the **Daily Collection Report** for today (Daily Collection permission only) |
+| Receipts issued | Receipts issued this period, with cancellations stated separately |
 | Collections this period | Total collected, and the average per receipt |
-| Receipts issued | Receipts issued, with cancellations stated separately |
-| Today | Collections and receipts for today. Click it to open the **Daily Collection Report** for today (Daily Collection permission only) |
 | Deposits this period | Total deposited and any over- or under-deposit (deposits permission only); otherwise the average per receipt |
 
 Cards link to the module they come from. Cancelled and deleted receipts are excluded from all money figures.
 
-**Panels below.** The collection trend for the period (with "view the chart as a table" for printing or screen readers), collections by fund, collections by payment mode, and your most recent receipts. These load a moment after the figures; if one cannot load it shows a short message and a **Retry** button without affecting the rest of the page.
+**Panels below.** The collection trend for the period, by **Collections** or by **Receipts** (with "view the chart as a table" for printing or screen readers), collections by fund, collections by payment mode, and the most recent receipts (for staff who issue them). These load a moment after the figures; if one cannot load it shows a short message and a **Retry** button without affecting the rest of the page.
 
 **Quick actions.** Up to eight shortcuts to modules you are permitted to open. It is a shortcut list, not a second sidebar.
 
-**Notices.** Shown only when the records call for them: no active OR number range, OR numbers at or below the Low OR Number Alert Threshold (System Settings), numbers used up, or a deposit difference for the period. Each is labelled Action needed, Attention or Notice.
+**Notices.** Shown only when the records call for them: no active OR number range, OR numbers at or below the Low OR Number Alert Threshold (System Settings), numbers used up, a deposit difference for the period, or, for administrators, backups that need attention. Each is labelled Action needed, Attention or Notice.
 
-**Administration.** Administrators also see counts of active users, offices, funds and account codes. No financial figures appear in that panel.
+**Administration.** Administrators also see counts of URRS accounts, offices, funds and account codes. No financial figures appear in that panel.
+
+**All modules.** The last section lists every module your account can open, grouped as in the sidebar.
 
 If you have no receipt, report or deposit permission, the Dashboard shows the header and your shortcuts without collection figures.
 
