@@ -92,6 +92,40 @@ class OrEditTest extends TestCase
         $this->assertSame('or_edit', DB::table('audit_log')->value('event_type'));
     }
 
+    public function test_an_edit_records_the_whole_receipt_before_and_after_and_names_what_changed(): void
+    {
+        $this->range('0001', '0099');
+        $or = $this->receipt();
+
+        $this->save($or, [
+            'or_no' => '0009', 'or_date' => '2026-07-05', 'payor' => 'roe, rick', 'trans_type' => 2, 'chk_bank' => 'LBP', 'chk_no' => '123', 'chk_date' => '2026-07-04',
+            'items' => [['code' => '613-01', 'nature' => 'CERTIFICATION', 'descript' => 'CERTIFICATION (2 copies)', 'amount' => 200, 'qty' => 2]],
+            'payees' => ['Peña', 'Bob'],
+        ])->assertSessionHas('status');
+
+        $entry = DB::table('audit_log')->where('event_type', 'or_edit')->sole();
+        $this->assertEquals([
+            'or_no' => '0001', 'or_date' => '2026-07-01', 'fund_no' => '02', 'payor' => 'DOE, JANE', 'col_off' => 'X', 'payment' => 'Cash', 'payment_details' => [], 'total' => '100.00',
+            'items' => [['code' => '613-01', 'nature' => 'CERTIFICATION', 'descript' => 'CERTIFICATION (1 copy)', 'amount' => '100.00']], 'payees' => ['A'],
+        ], json_decode($entry->old_value, true));
+        $this->assertEquals([
+            'or_no' => '0009', 'or_date' => '2026-07-05', 'fund_no' => '02', 'payor' => 'ROE, RICK', 'col_off' => 'X', 'payment' => 'Check',
+            'payment_details' => ['chk_bank' => 'LBP', 'chk_no' => '123', 'chk_date' => '2026-07-04'], 'total' => '200.00',
+            'items' => [['code' => '613-01', 'nature' => 'CERTIFICATION', 'descript' => 'CERTIFICATION (2 copies)', 'amount' => '200.00']], 'payees' => ['Peña', 'Bob'],
+            'updated_by' => $this->user->username,
+        ], json_decode($entry->new_value, true));
+        $this->assertSame('Changed: OR number, date, payor, mode of payment, payment details, total, lines, participants.', $entry->notes);
+    }
+
+    public function test_an_edit_that_changes_nothing_says_so(): void
+    {
+        $or = $this->receipt();
+
+        $this->save($or, ['payees' => ['A']])->assertSessionHas('status');
+
+        $this->assertSame('Saved with no change.', DB::table('audit_log')->where('event_type', 'or_edit')->value('notes'));
+    }
+
     public function test_putting_the_date_back_clears_the_modified_flag(): void
     {
         $or = $this->receipt();

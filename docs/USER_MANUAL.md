@@ -328,6 +328,8 @@ Find the receipt in the OR list and click the Edit (pencil) button.
 
 Any field can be edited, including the fund, account code, amount, and participant names. The OR date cannot be after today, here and when issuing. A line with an amount but no account code is refused: choose the code or remove the line.
 
+**Every edit is kept in the Audit Log.** The entry holds the whole receipt before and after, including its lines and participant names, and its note says what was changed. Edits made before this version show only the payor and the old total.
+
 The OR Number box is locked. Click **Edit OR Number** to change it, or **Keep the Original Number** to undo. The new number must be in one of the office's OR number ranges, written the way the range writes its numbers, and not on another receipt. The old and new numbers are recorded in the Audit Log.
 
 If you change the Number of Copies: existing participant names are preserved and new blank fields are added if the quantity increases, or excess fields are removed if the quantity decreases. This happens immediately without a page refresh. A blank name is not saved, as when issuing.

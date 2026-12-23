@@ -10,6 +10,7 @@ use App\Models\OrHeader;
 use App\Models\User;
 use App\Support\OfficeScope;
 use App\Support\OrDescription;
+use Carbon\CarbonInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
@@ -20,6 +21,12 @@ use Illuminate\Support\Facades\DB;
  */
 class OrService
 {
+    /** What the audit trail keeps of an edited receipt, and what each part is called there. */
+    private const RECORDED = [
+        'or_no' => 'OR number', 'or_date' => 'date', 'fund_no' => 'fund', 'payor' => 'payor', 'col_off' => 'collecting officer',
+        'payment' => 'mode of payment', 'payment_details' => 'payment details', 'total' => 'total', 'items' => 'lines', 'payees' => 'participants',
+    ];
+
     /**
      * Cancelled: the physical receipt was issued and then voided. The number is
      * used up and never reused; the record stays.
@@ -186,7 +193,7 @@ class OrService
                 throw new OrRefused($why);
             }
 
-            $before = ['payor' => $or->payor, 'total' => $or->total];
+            $before = $this->snapshot($or);
             $orNoBefore = $or->or_no;
 
             $or->forceFill([
@@ -209,7 +216,10 @@ class OrService
             if ($orNo !== $orNoBefore) {
                 $this->recordNumberChange($or, $orNoBefore, 'number of an issued receipt changed', $by);
             }
-            AuditEntry::record('or_edit', 'or_headers', $orNo, $before, ['payor' => $f['payor'], 'updated_by' => $by->username], $by->username);
+            $after = $this->snapshot($or);
+            $changed = array_keys(array_filter(self::RECORDED, fn ($key) => $before[$key] !== $after[$key], ARRAY_FILTER_USE_KEY));
+            AuditEntry::record('or_edit', 'or_headers', $orNo, $before, $after + ['updated_by' => $by->username], $by->username,
+                $changed ? 'Changed: '.implode(', ', array_map(fn ($key) => self::RECORDED[$key], $changed)).'.' : 'Saved with no change.');
 
             return $orNo;
         });
@@ -293,6 +303,30 @@ class OrService
         $names = array_values(array_filter(array_map(fn ($n) => trim((string) $n), $in['payees'] ?? []), fn ($n) => $n !== ''));
 
         return compact('payor', 'mode', 'details', 'items', 'lines', 'names') + ['col_off' => $colOff];
+    }
+
+    /**
+     * The receipt as it stands in the database, for the audit trail: an edit
+     * replaces its lines and names, so nothing else keeps what they were.
+     *
+     * @return array<key-of<self::RECORDED>, mixed>
+     */
+    private function snapshot(OrHeader $or): array
+    {
+        $details = ['chk_bank', 'chk_no', 'chk_date', 'mo_no', 'mo_date', 'lddap_no', 'lddap_date', 'eft_source', 'eft_ref_no', 'eft_date'];
+
+        return [
+            'or_no' => $or->or_no,
+            'or_date' => $or->or_date->toDateString(),
+            'fund_no' => (string) $or->fund_no,
+            'payor' => $or->payor,
+            'col_off' => $or->col_off,
+            'payment' => $or->trans_type->label(),
+            'payment_details' => array_filter(array_map(fn ($v) => $v instanceof CarbonInterface ? $v->toDateString() : $v, $or->only($details)), fn ($v) => $v !== null),
+            'total' => $or->total,
+            'items' => $or->items()->orderBy('id')->get()->map(fn ($item) => $item->only(['code', 'nature', 'descript', 'amount']))->all(),
+            'payees' => $or->payees()->orderBy('seq')->pluck('payee_name')->all(),
+        ];
     }
 
     /** The lines and names of a receipt, copying its number, date and fund onto each line. */
