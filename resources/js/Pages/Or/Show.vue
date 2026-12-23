@@ -23,6 +23,7 @@ const props = defineProps({
     print: { type: Object, required: true },
     actions: { type: Object, required: true },
     reported: { type: Array, default: () => [] },
+    deletion: { type: Object, required: true },
 });
 
 const peso = (amount) => '₱ ' + Number(amount).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -91,6 +92,8 @@ const info = [
         <Alert v-else-if="or.deleted" tone="warning" title="Deleted">
             By {{ or.deleted.by }} on {{ or.deleted.at }}. {{ or.deleted.reason }}
         </Alert>
+
+        <Alert v-if="deletion.pending" tone="warning" title="Deletion waiting for approval">A bonded officer of the office must approve or reject it under Deleted Receipts. The receipt stays until then.</Alert>
 
         <div class="grid gap-4 lg:grid-cols-2">
             <Card title="Receipt Information" icon="documentText">
@@ -186,7 +189,8 @@ const info = [
         </template>
     </ReasonModal>
 
-    <ReasonModal :open="deleting" id="delete-or" tone="danger" icon="trash" :title="`Delete OR ${or.or_no}`" method="delete" :url="`/or/${or.id}`" confirm="Confirm delete" @close="deleting = false">
+    <ReasonModal :open="deleting" id="delete-or" tone="danger" icon="trash" :title="`Delete OR ${or.or_no}`" method="delete" :url="`/or/${or.id}`" :confirm="deletion.approval ? 'Send for approval' : 'Confirm delete'" @close="deleting = false">
+        <template v-if="deletion.approval"><strong>This needs approval.</strong> The receipt belongs to a used-up OR number range, so a bonded officer must approve before it is deleted.<br /><br /></template>
         Unlike cancellation, deleting removes this receipt and returns OR number <strong>{{ or.or_no }}</strong> to the recycled pool, so the <strong>next receipt issued</strong> may be given this number.
         <template v-if="print.state === 'recorded'">
             <br /><br />A print request is recorded for this receipt. If the paper form with this number was printed on, use <strong>Cancel OR</strong> instead: deleting would let the next receipt be printed with this number on a different paper form.

@@ -376,6 +376,14 @@ None of these means the paper came out correctly: URRS cannot see the printer. C
 
 **LX-300 (dot-matrix) printing.** The LX-300 button is no longer on the receipt's page. Receipts are printed from their PDF.
 
+**Deleting a receipt of a used-up range.** Deleting frees the OR number, which puts a used-up range back in use. If the receipt belongs to a range with no numbers left, it is not deleted at once: your request and reason go to a **bonded officer** of the same office.
+- The receipt stays, and counts in reports, until the request is approved.
+- Any bonded officer of the office decides, including the one who asked. Approving your own request is allowed, and is recorded as **Self-approved** in the Audit Log and on the Deleted Receipts page. The officer must be marked **Bonded** under Signatories and sign in with their own account. An Alternate Cashier cannot approve.
+- Both approving and rejecting need **remarks**.
+- If the receipt was changed after the request, it cannot be approved. Reject the request and ask again.
+
+**Deleted receipts.** Go to **Official Receipts**, then **Deleted receipts**. It lists every deleted receipt of your office with who deleted it or asked, the reason, who approved it and the remarks. Choose the eye button to see the whole receipt. Requests waiting for approval are at the top, and the dashboard tells the officers who can decide. Receipts deleted before the Audit Log named the office are shown to administrators only.
+
 **Deleting a printed receipt.** If a print request is recorded for a receipt, the Delete window warns you. Deleting gives the OR number to the **next** receipt issued, so if the paper form was already printed on, use **Cancel OR** instead. A reissued number that was printed under a deleted receipt triggers the Printed Before warning.
 
 Participant names appear on the printed receipt when present.
@@ -747,7 +755,9 @@ Ranges, recycled numbers and low-number alerts are kept **per office**. You see 
 
 Go to Maintenance, then OR Number Ranges to add and activate receipt booklet number series. Enter the Received Date and whether the booklet was newly received or carried over as a beginning balance. The system automatically skips OR numbers that have already been issued when activating a range.
 
-**What a range must be.** Digits only, as printed on the forms, with an ending number that is not before the starting one. Its numbers must be free: not in a range any office already has, and not on another office's receipt. URRS names the office that has them.
+**Adding a range.** A new range is saved for later. It does **not** become active, and the range in use goes on issuing. This is so even for an office's first range: activate it when you are ready to issue from it. The list shows how many numbers each range has and how many are left.
+
+**What a range must be.** Digits only, as printed on the forms, with a starting and an ending number, both required. The ending number cannot be before the starting one. Its numbers must be free: not in a range any office already has, and not on another office's receipt. URRS names the office that has them.
 
 **Deleting a range.** Only a range entered by mistake can be deleted. The active range, and a range whose numbers are on receipts, are kept, so another office cannot register the same numbers. A range entered twice can be deleted when another range of your office covers the same receipts.
 
@@ -757,12 +767,11 @@ Go to Maintenance, then OR Number Ranges to add and activate receipt booklet num
 
 Recycled numbers from other ranges stay in the pool, listed on this page, and are used again only if their range is activated again. When the active range is used up, nothing is issued until another range is activated.
 
-**Activating a range.** Choose **Activate** on an inactive range. A window shows the range you are activating and the range now in use, with its next number. Choose **Activate range** to go ahead, or **Cancel**. The result then appears at the top of the page:
+**Activating a range.** Choose **Activate** on a range that still has numbers. A window shows the office, the range you are activating and the range now in use, with the numbers left in each. Choose **Activate range** to go ahead, or close the window to change nothing. If the range in use still has numbers, give a reason. The result then appears at the top of the page:
 - **Success:** the range and its next OR number.
-- **Warning:** the range was activated, but every number in it is already on a receipt.
-- **Error:** the range no longer exists or is used up. Nothing is changed and the active range stays active.
+- **Error:** the range is used up or no longer exists, or someone changed the active range after you opened the page. Nothing is changed and the active range stays active.
 
-Every activation that takes effect is recorded in the Audit Log (v2.32.1): who did it, the range activated and the one it replaced, and the next OR number. Search the Audit Log for "activated" or for the range number.
+Every range added, activated, recomputed or deleted is recorded in the Audit Log: who did it, the range activated and the one it replaced, the numbers left and the reason. A refused activation is recorded as **or_range_refused**.
 
 ### 9.5 Legacy System Export
 

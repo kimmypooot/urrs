@@ -158,7 +158,7 @@ final class OrInventory
             $recycled = $q->count();
         }
 
-        $next = OfficeScope::own('or_number_ranges')->where('is_active', 0)->where('is_exhausted', 0)->orderBy('id')->first(['range_start', 'range_end']);
+        $next = OfficeScope::own('or_number_ranges')->where('is_active', 0)->orderBy('id')->get()->first(fn ($r) => OrRanges::remaining($r) > 0);
 
         return self::evaluate(['range' => $range, 'range_free' => $free, 'recycled' => $recycled, 'countable' => $countable], self::parseThreshold($raw), $raw, $next ? (array) $next : null);
     }

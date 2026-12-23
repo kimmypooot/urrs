@@ -22,19 +22,21 @@ class OrRangeController extends Controller
     {
         $office = OfficeScope::settle();
         $ranges = OfficeScope::own('or_number_ranges')->orderByDesc('id')->get();
-        $active = $ranges->firstWhere('is_active', 1);
+        $active = $ranges->where('is_active', 1)->sortBy('id')->first(); // the one issuing uses
 
         // Only recycled numbers inside the active range are issued; the rest wait for their own range.
         $inActive = $other = 0;
-        foreach (OfficeScope::own('recycled_or_numbers')->pluck('or_no') as $no) {
-            $active && OrNumberRange::inRange((string) $no, $active->range_start, trim((string) $active->range_end) !== '' ? $active->range_end : null) ? $inActive++ : $other++;
+        $free = OfficeScope::own('recycled_or_numbers as r')
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('or_headers as h')->whereColumn('h.office_id', 'r.office_id')->whereColumn('h.or_no', 'r.or_no'));
+        foreach ($free->pluck('r.or_no') as $no) {
+            $active && OrNumberRange::inRange((string) $no, $active->range_start, $active->range_end) ? $inActive++ : $other++;
         }
 
         return Inertia::render('Maintenance/OrRanges', [
             'ranges' => $ranges->map(fn ($r) => [
                 'id' => $r->id, 'range_start' => $r->range_start, 'range_end' => $r->range_end, 'current_no' => $r->current_no,
                 'received_date' => $r->received_date, 'source' => $r->source, 'is_active' => (bool) $r->is_active,
-                'is_exhausted' => (bool) $r->is_exhausted, 'created_by' => $r->created_by,
+                'created_by' => $r->created_by, 'quantity' => OrRanges::quantity($r), 'remaining' => OrRanges::remaining($r),
             ]),
             'office' => $office === null ? null : ['id' => $office, 'name' => DB::table('offices')->where('id', $office)->value('office_name')],
             'recycled' => ['in_active' => $inActive, 'other' => $other],
@@ -45,7 +47,7 @@ class OrRangeController extends Controller
     {
         $data = $request->validate([
             'range_start' => ['required', 'string', 'max:10', 'regex:/^\s*[0-9]+\s*$/'],
-            'range_end' => ['nullable', 'string', 'max:10', 'regex:/^\s*[0-9]+\s*$/'],
+            'range_end' => ['required', 'string', 'max:10', 'regex:/^\s*[0-9]+\s*$/'],
             'received_date' => ['nullable', 'date'],
             'source' => ['nullable', Rule::in(['beginning', 'receipt'])],
         ], ['range_start.regex' => 'Use digits only, as printed on the form.', 'range_end.regex' => 'Use digits only, as printed on the form.']);
@@ -54,29 +56,33 @@ class OrRangeController extends Controller
         }
         $by = $request->user()->username;
         $start = trim($data['range_start']);
-        $end = trim((string) ($data['range_end'] ?? '')) ?: null;
+        $end = trim($data['range_end']);
         $source = $data['source'] ?? 'receipt';
         $received = $data['received_date'] ?? now()->toDateString();
 
-        if ($end !== null && OrNumberRange::cmp($end, $start) < 0) {
+        if (OrNumberRange::cmp($end, $start) < 0) {
             return back()->withErrors(['range_end' => "The ending OR number comes before the starting one, {$start}."]);
         }
 
         $clash = null;
         try {
-            $result = OrRanges::oneAtATime(function () use ($start, $end, $received, $source, $by, &$clash) {
+            $range = OrRanges::oneAtATime(function () use ($start, $end, $received, $source, $by, &$clash) {
                 // An OR number belongs to one booklet, issued to one office: refuse numbers any office already holds or used.
                 if ($clash = OrRanges::clash($start, $end)) {
                     return null;
                 }
-                OfficeScope::own('or_number_ranges')->update(['is_active' => 0]);
+                // Saved for later: the range in use goes on issuing until someone activates another.
                 $id = OfficeScope::own('or_number_ranges')->insertGetId([
                     'range_start' => $start, 'range_end' => $end, 'received_date' => $received, 'source' => $source,
-                    'current_no' => $start, 'is_active' => 1, 'created_by' => $by, 'office_id' => OfficeScope::ownerId(),
+                    'current_no' => $start, 'is_active' => 0, 'created_by' => $by, 'office_id' => OfficeScope::ownerId(),
                 ]);
 
                 // The counter starts at the first number not already on a receipt (e.g. imported ones).
-                return OrRanges::recompute($id);
+                OrRanges::recompute($id);
+                $range = OfficeScope::own('or_number_ranges')->where('id', $id)->first();
+                AuditEntry::record('record_add', 'or_number_ranges', $start, null, ['start' => $start, 'end' => $end, 'quantity' => OrRanges::quantity($range), 'receivedDate' => $received, 'source' => $source, 'is_active' => false], $by);
+
+                return $range;
             });
         } catch (OrRefused $e) {
             return back()->with('error', $e->getMessage());
@@ -84,66 +90,91 @@ class OrRangeController extends Controller
         if ($clash) {
             return back()->withErrors(['range_start' => $clash]);
         }
-        AuditEntry::record('record_add', 'or_number_ranges', $start, null, ['start' => $start, 'end' => $end, 'receivedDate' => $received, 'source' => $source, 'next_or' => $result['next'] ?? $start], $by);
 
-        $next = $result['next'] ?? $start;
-
-        return back()->with('status', 'OR number range set. New range is now active.'.($result['skipped'] > 0 ? " Skipped {$result['skipped']} already-issued number(s)." : '')." Next OR: {$next}.");
+        return back()->with('status', 'OR number range '.OrRanges::span($range).' saved: '.number_format(OrRanges::quantity($range)).' numbers, '.number_format(OrRanges::remaining($range)).' unused. It is not active yet: activate it when you are ready to issue from it.');
     }
 
+    /**
+     * Makes a range the one that issues. `active_id` is the range the page showed as active: a choice made
+     * before someone else changed it is refused. Leaving a range that still has numbers needs a reason.
+     */
     public function activate(Request $request, int $range): RedirectResponse
     {
         OfficeScope::settle();
+        $data = $request->validate(['active_id' => ['nullable', 'integer'], 'reason' => ['nullable', 'string', 'max:255']]);
         $by = $request->user()->username;
+        $seen = $request->exists('active_id') ? (int) ($data['active_id'] ?? 0) : null;
+        $reason = trim((string) ($data['reason'] ?? ''));
         $row = null;
 
-        $outcome = DB::transaction(function () use ($range, &$row) {
-            $row = OfficeScope::own('or_number_ranges')->where('id', $range)->lockForUpdate()->first();
-            if (! $row) {
-                return ['error', 'That OR number range no longer exists, so nothing was changed. The list is current.'];
-            }
-            $span = OrRanges::span($row);
-            if ($row->is_exhausted) {
-                return ['error', "Range {$span} is used up and cannot be activated. Nothing was changed."];
-            }
-            if ($row->is_active) {
-                return ['status', "Range {$span} is already the active range. Nothing was changed."];
-            }
+        try {
+            [$kind, $message] = OrRanges::oneAtATime(function () use ($range, $seen, $reason, $by, &$row) {
+                // All of the office's ranges, in one order, so nothing issues from any of them while this decides.
+                $ranges = OfficeScope::own('or_number_ranges')->orderBy('id')->lockForUpdate()->get();
+                $row = $ranges->firstWhere('id', $range);
+                if (! $row) {
+                    return ['error', 'That OR number range no longer exists, so nothing was changed. The list is current.'];
+                }
+                $span = OrRanges::span($row);
+                if ($row->is_active) {
+                    return ['status', "Range {$span} is already the active range. Nothing was changed."];
+                }
+                $current = $ranges->firstWhere('is_active', 1);
+                if ($seen !== (int) ($current->id ?? 0)) {
+                    return ['error', ($current ? 'The active range is now '.OrRanges::span($current) : 'There is no active range now').': it changed after you opened this page. Nothing was changed. Check the list, then choose again.'];
+                }
+                if (OrRanges::remaining($row) === 0) {
+                    return ['error', "Range {$span} is used up and cannot be activated. Nothing was changed."];
+                }
+                $left = $current ? OrRanges::remaining($current) : 0;
+                if ($left > 0 && $reason === '') {
+                    return ['reason', 'Range '.OrRanges::span($current).' still has '.number_format($left).' unused number'.($left === 1 ? '' : 's').'. Say why you are changing ranges.'];
+                }
 
-            $prev = OfficeScope::own('or_number_ranges')->where('is_active', 1)->orderBy('id')->lockForUpdate()->first();
-            OfficeScope::own('or_number_ranges')->where('is_active', 1)->update(['is_active' => 0]);
-            OfficeScope::own('or_number_ranges')->where('id', $range)->update(['is_active' => 1]);
+                OfficeScope::own('or_number_ranges')->where('is_active', 1)->update(['is_active' => 0]);
+                OfficeScope::own('or_number_ranges')->where('id', $range)->update(['is_active' => 1]);
+                $result = OrRanges::recompute($range);
+                AuditEntry::record(
+                    'record_edit', 'or_number_ranges', $row->range_start,
+                    ['active_range' => $current ? OrRanges::span($current) : null, 'next_or' => $current->current_no ?? null, 'remaining' => $left],
+                    ['active_range' => $span, 'next_or' => $result['next'], 'skipped' => $result['skipped'], 'reason' => $reason === '' ? null : $reason],
+                    $by, "OR range {$span} activated".($current ? '; '.OrRanges::span($current).' deactivated' : '').". Next OR: {$result['next']}.",
+                );
 
-            return ['done', OrRanges::recompute($range), $prev];
-        });
-
-        if ($outcome[0] !== 'done') {
-            return back()->with($outcome[0], $outcome[1]);
+                return ['status', "Range {$span} activated.".($result['skipped'] > 0 ? " Skipped {$result['skipped']} already-issued OR number(s)." : '')." Next OR: {$result['next']}."];
+            });
+        } catch (OrRefused $e) {
+            [$kind, $message] = ['error', $e->getMessage()];
         }
-        [, $result, $prev] = $outcome;
-        $span = OrRanges::span($row);
-        $prevSpan = $prev ? OrRanges::span($prev) : null;
-        AuditEntry::record(
-            'record_edit', 'or_number_ranges', $row->range_start,
-            ['active_range' => $prevSpan, 'next_or' => $prev->current_no ?? null],
-            ['active_range' => $span, 'next_or' => $result['next'], 'skipped' => $result['skipped']],
-            $by, "OR range {$span} activated".($prevSpan !== null ? "; {$prevSpan} deactivated" : '').'. Next OR: '.($result['next'] ?? 'none, every number already issued').'.',
-        );
 
-        if ($result['next'] === null) {
-            return back()->with('error', "Range {$span} was activated, but every number in it has already been issued. Activate another range before issuing receipts.");
+        if ($kind === 'reason') {
+            return back()->withErrors(['reason' => $message]);
+        }
+        if ($kind === 'error') {
+            AuditEntry::record('or_range_refused', 'or_number_ranges', $row->range_start ?? "id {$range}", null, null, $by, 'Activation refused. '.$message);
         }
 
-        return back()->with('status', "Range {$span} activated.".($result['skipped'] > 0 ? " Skipped {$result['skipped']} already-issued OR number(s)." : '')." Next OR: {$result['next']}.");
+        return back()->with($kind, $message);
     }
 
-    public function recompute(int $range): RedirectResponse
+    public function recompute(Request $request, int $range): RedirectResponse
     {
         OfficeScope::settle();
-        abort_unless(OfficeScope::own('or_number_ranges')->where('id', $range)->exists(), 404);
-        $result = OrRanges::recompute($range);
+        try {
+            $result = OrRanges::oneAtATime(function () use ($request, $range) {
+                $find = fn () => OfficeScope::own('or_number_ranges')->where('id', $range)->lockForUpdate()->first();
+                $facts = fn (object $r) => ['next_or' => $r->current_no, 'used_up' => (bool) $r->is_exhausted];
+                $before = $find() ?? abort(404);
+                $result = OrRanges::recompute($range);
+                AuditEntry::record('record_edit', 'or_number_ranges', $before->range_start, $facts($before), $facts($find()), $request->user()->username, 'OR range '.OrRanges::span($before).': next number recomputed.');
 
-        return back()->with('status', 'Recompute complete. Next OR number: '.($result['next'] ?? '—').'.'.($result['skipped'] > 0 ? " ({$result['skipped']} already-issued number(s) skipped.)" : ''));
+                return $result;
+            });
+        } catch (OrRefused $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('status', 'Recompute complete. Next OR number: '.($result['next'] ?? 'none, every number is on a receipt').'.'.($result['skipped'] > 0 ? " ({$result['skipped']} already-issued number(s) skipped.)" : ''));
     }
 
     public function destroy(Request $request, int $range): RedirectResponse

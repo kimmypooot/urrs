@@ -24,6 +24,7 @@ use App\Http\Controllers\Maintenance\SignatoryController;
 use App\Http\Controllers\OfficeController;
 use App\Http\Controllers\OfficeViewController;
 use App\Http\Controllers\OrController;
+use App\Http\Controllers\OrDeletionController;
 use App\Http\Controllers\OrPrintController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ReportIndexController;
@@ -144,6 +145,11 @@ Route::middleware('auth')->group(function () {
         Route::get('/or/{or}/escp', [OrPrintController::class, 'escp'])->name('or.print.escp');
     });
     Route::post('/or/{or}/cancel', [OrController::class, 'cancel'])->whereNumber('or')->middleware('can:or.cancel')->name('or.cancel');
+    Route::middleware(['can:or.delete', 'cache.headers:no_store;private'])->prefix('or/deleted')->name('or.deleted.')->group(function () {
+        Route::get('/', [OrDeletionController::class, 'index'])->name('index');
+        Route::post('/{id}/approve', [OrDeletionController::class, 'approve'])->whereNumber('id')->name('approve');
+        Route::post('/{id}/reject', [OrDeletionController::class, 'reject'])->whereNumber('id')->name('reject');
+    });
     Route::delete('/or/{or}', [OrController::class, 'destroy'])->whereNumber('or')->middleware('can:or.delete')->name('or.destroy');
 
     Route::middleware('can:deposits')->prefix('deposits')->name('deposits.')->group(function () {

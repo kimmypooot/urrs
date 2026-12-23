@@ -10,6 +10,7 @@ use App\Models\Fund;
 use App\Models\OrHeader;
 use App\Models\User;
 use App\Services\OfficeFunds;
+use App\Services\OrDeletions;
 use App\Services\OrInventory;
 use App\Services\OrLowAlert;
 use App\Services\OrNumbers;
@@ -83,6 +84,7 @@ class OrController extends Controller
         return [
             'receipts' => $receipts,
             'filters' => $filters,
+            'canSeeDeleted' => $request->user()->can('or.delete'),
             'funds' => Fund::orderBy('fund_no')->get(['fund_no', 'fund_desc'])
                 ->map(fn (Fund $fund) => ['value' => $fund->fund_no, 'label' => "{$fund->fund_no} — {$fund->fund_desc}"]),
         ];
@@ -95,6 +97,8 @@ class OrController extends Controller
 
         // An imported or removed receipt is history: nothing can be done to it.
         $open = ! $or->legacyImport && ! $or->is_deleted;
+
+        $deletion = ['approval' => $open && OrDeletions::needsApproval($or), 'pending' => $open && OrDeletions::pendingFor($or)];
 
         $issuer = User::where('username', $or->created_by)->value('name');
 
@@ -124,8 +128,9 @@ class OrController extends Controller
                 'print' => $open,
                 'edit' => $open && $request->user()->can('or.edit') && ! $or->is_cancelled,
                 'cancel' => $open && $request->user()->can('or.cancel') && ! $or->is_cancelled,
-                'delete' => $open && $request->user()->can('or.delete') && ! $or->is_cancelled,
+                'delete' => $open && $request->user()->can('or.delete') && ! $or->is_cancelled && ! $deletion['pending'],
             ],
+            'deletion' => $deletion,
             'reported' => $open && ! $or->is_cancelled ? ReportedReceipt::reports($or->office_id, $or->or_date->toDateString(), (string) $or->fund_no) : [],
             'print' => ['state' => OrPrintHistory::state($or), 'rows' => OrPrintHistory::rows($or)],
         ]);
@@ -144,11 +149,16 @@ class OrController extends Controller
         return back()->with('status', 'OR cancelled successfully.');
     }
 
-    public function destroy(Request $request, OrHeader $or, OrService $service): RedirectResponse
+    public function destroy(Request $request, OrHeader $or, OrService $service, OrDeletions $deletions): RedirectResponse
     {
         $reason = $request->validate(['reason' => ['required', 'string', 'max:255']])['reason'];
 
         try {
+            if (OrDeletions::needsApproval($or)) {
+                $deletions->ask($or, $reason, $request->user()->username);
+
+                return back()->with('status', "OR #{$or->or_no} belongs to a used-up OR number range, so deleting it was sent for approval by a bonded officer, under Deleted receipts. The receipt stays until then.");
+            }
             $orNo = $service->delete($or, $reason, $request->user()->username);
         } catch (OrRefused $e) {
             return back()->with('error', $e->getMessage());

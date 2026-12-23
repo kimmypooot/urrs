@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\Permission as P;
 use App\Enums\UserRole;
 use App\Services\Backup\Backups;
+use App\Support\OfficeScope;
 
 /**
  * What the dashboard calls attention to. A notice appears only when the records
@@ -22,6 +23,7 @@ final class DashboardNotices
         return [
             ...($role->can(P::Backup) ? array_map(fn (array $a) => self::notice($a['level'], $a['title'], $a['message'], '/backup/automated', 'Open Automated Backups'), Backups::dashboardAlerts()) : []),
             ...self::receiptNumbers($role),
+            ...self::deletions($role),
             ...($deposits !== null ? self::depositVariance($deposits) : []),
         ];
     }
@@ -44,6 +46,15 @@ final class DashboardNotices
         }
 
         return $out;
+    }
+
+    /** @return list<array<string,?string>> */
+    private static function deletions(UserRole $role): array
+    {
+        $user = OfficeScope::user();
+        $n = $user && $role->can(P::OrDelete) ? OrDeletions::waitingFor($user) : 0;
+
+        return $n === 0 ? [] : [self::notice('warning', $n.' OR deletion'.($n === 1 ? '' : 's').' waiting for your approval', 'A receipt of a used-up OR number range is deleted only when a bonded officer approves.', '/or/deleted', 'Open Deleted Receipts')];
     }
 
     /** @return list<array<string,?string>> */

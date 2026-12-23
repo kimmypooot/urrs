@@ -23,9 +23,9 @@ class OrAlertAndAuditTest extends TestCase
         Fund::forceCreate(['fund_no' => '01', 'fund_desc' => 'G', 'fund_acct' => 'A']);
     }
 
-    private function range(string $start, ?string $end, int $active = 1, ?string $current = null): int
+    private function range(string $start, string $end, int $active = 1, ?string $current = null): int
     {
-        return (int) DB::table('or_number_ranges')->insertGetId(['office_id' => self::homeOffice(), 'range_start' => $start, 'range_end' => $end ?? '', 'current_no' => $current ?? $start, 'is_active' => $active, 'received_date' => '2026-01-01', 'source' => 'T', 'created_by' => 'T']);
+        return (int) DB::table('or_number_ranges')->insertGetId(['office_id' => self::homeOffice(), 'range_start' => $start, 'range_end' => $end, 'current_no' => $current ?? $start, 'is_active' => $active, 'received_date' => '2026-01-01', 'source' => 'T', 'created_by' => 'T']);
     }
 
     private function setting(string $key, string $value): void
@@ -64,12 +64,10 @@ class OrAlertAndAuditTest extends TestCase
         $this->assertNotSame(OrInventory::LOW, OrInventory::snapshot()['status']);
     }
 
-    public function test_an_open_ended_range_cannot_run_low_and_a_used_up_one_says_so(): void
+    public function test_a_used_up_range_says_so(): void
     {
-        $id = $this->range('100', null);
-        $this->assertSame(OrInventory::UNLIMITED, OrInventory::snapshot()['status']);
-
-        DB::table('or_number_ranges')->where('id', $id)->update(['range_end' => '101', 'is_exhausted' => 1]);
+        $this->range('100', '101');
+        DB::table('or_number_ranges')->update(['is_exhausted' => 1]);
         $inv = OrInventory::snapshot();
         $this->assertSame(OrInventory::EXHAUSTED, $inv['status']);
         $this->assertSame('danger', OrInventory::message($inv)['level']);

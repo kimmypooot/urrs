@@ -50,6 +50,9 @@ URRS now issues receipts for all the CSC field and satellite offices, and for HR
 - **A receipt is not issued twice when the connection drops.** If no confirmation arrives, URRS says so. Click Issue receipt again on the same form: if the receipt was already saved, URRS opens it instead of making a second one.
 - **OR number ranges are checked more strictly.** A range takes digits only, its end cannot come before its start, and its numbers cannot be on another office's receipts. A range whose numbers are on receipts can no longer be deleted. Two offices adding ranges at the same moment cannot take the same numbers.
 - **Every receipt and OR number range now belongs to an office.** An administrator with no office chooses one before issuing or adding a range. The OR Number Ranges page shows administrators the office chosen at the top. A legacy import is filed under the office it was uploaded for, even when an administrator of another office runs it.
+- **An OR number range needs an ending number, and adding one no longer makes it active.** The range in use goes on issuing until someone activates another. The page shows how many numbers each range has left.
+- **Activating a range asks for confirmation with the details**: the office, both ranges and the numbers left in each. Leaving a range that still has numbers needs a reason. A used-up range is refused, and so is a choice made from an out-of-date page.
+- **Deleting a receipt of a used-up range needs a bonded officer's approval, with remarks.** An officer who approves their own request is recorded as self-approved. The new **Deleted receipts** page, opened from Official Receipts, keeps every deleted receipt viewable with its reason and remarks.
 - Offices cannot be deleted once they have receipts or users, and an office's IMIS code cannot be changed once set. The old "installation office" is gone.
 
 ---

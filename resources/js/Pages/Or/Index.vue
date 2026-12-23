@@ -28,6 +28,7 @@ const props = defineProps({
     receipts: { type: Object, required: true },
     filters: { type: Object, required: true },
     funds: { type: Array, required: true },
+    canSeeDeleted: { type: Boolean, default: false },
     /** The issue form's data while the dialog is open (the /or/create page); null on the plain list. */
     issue: { type: Object, default: null },
 });
@@ -156,6 +157,7 @@ const peso = (amount) => '₱ ' + Number(amount).toLocaleString('en-PH', { minim
 
     <PageHeader title="Official Receipts" description="Every receipt on record, newest first." :breadcrumbs="[{ label: 'Home', href: '/dashboard' }, { label: 'Official Receipts' }]" >
         <template #actions>
+            <Button v-if="canSeeDeleted" variant="outline" icon="archive" href="/or/deleted">Deleted receipts</Button>
             <Button icon="plus" @click="open">Issue OR</Button>
         </template>
     </PageHeader>

@@ -66,15 +66,20 @@ class OrService
     /**
      * Deleted: the physical receipt was never issued. The receipt and its lines
      * are removed and the OR number goes back to the recycled pool for the next
-     * receipt. Returns the number.
+     * receipt. Returns the number. A receipt of a used-up range needs `$approval` (OrDeletions).
+     *
+     * @param  array{requested_by: string, approved_by: string, self_approved: bool, remarks: string}|array{}  $approval
      */
-    public function delete(OrHeader $or, string $reason, string $by): string
+    public function delete(OrHeader $or, string $reason, string $by, array $approval = []): string
     {
-        return DB::transaction(function () use ($or, $reason, $by) {
+        return DB::transaction(function () use ($or, $reason, $by, $approval) {
             $or = $this->lock($or);
 
             if ($or->is_cancelled) {
                 throw new OrRefused('A cancelled OR cannot be deleted.');
+            }
+            if (! $approval && OrDeletions::needsApproval($or)) {
+                throw new OrRefused("OR {$or->or_no} belongs to a used-up OR number range, so deleting it needs a bonded officer's approval. Nothing was changed.");
             }
 
             $orNo = $or->or_no;
@@ -89,7 +94,8 @@ class OrService
                 ? $pool->update(['recycled_at' => now(), 'recycled_by' => $by])
                 : DB::table('recycled_or_numbers')->insert(['or_no' => $orNo, 'office_id' => $or->office_id, 'range_id' => DB::table('or_number_ranges')->where('office_id', $or->office_id)->where('is_active', 1)->value('id'), 'recycled_at' => now(), 'recycled_by' => $by]);
 
-            AuditEntry::record('or_delete', 'or_headers', $orNo, $before, ['deleted_by' => $by, 'reason' => $reason] + $this->reportedDetail($reported), $by, $reported ? self::REPORTED_NOTE : null, $or->office_id);
+            AuditEntry::record('or_delete', 'or_headers', $orNo, $before, ['deleted_by' => $by, 'reason' => $reason] + $approval + $this->reportedDetail($reported), $by,
+                implode(' ', array_filter([($approval['self_approved'] ?? false) ? 'Self-approved: the officer who approved also asked for it.' : null, $reported ? self::REPORTED_NOTE : null])) ?: null, $or->office_id);
 
             return $orNo;
         });
@@ -396,7 +402,7 @@ class OrService
      *
      * @return array<key-of<self::RECORDED>, mixed>
      */
-    private function snapshot(OrHeader $or): array
+    public function snapshot(OrHeader $or): array
     {
         $details = ['chk_bank', 'chk_no', 'chk_date', 'mo_no', 'mo_date', 'lddap_no', 'lddap_date', 'eft_source', 'eft_ref_no', 'eft_date'];
 
@@ -443,7 +449,8 @@ class OrService
         return $out;
     }
 
-    private function lock(OrHeader $or): OrHeader
+    /** The receipt, held until the transaction ends; an imported one is refused. */
+    public function lock(OrHeader $or): OrHeader
     {
         $locked = OrHeader::query()->whereKey($or->id)->lockForUpdate()->first()
             ?? throw new OrRefused('OR not found.');

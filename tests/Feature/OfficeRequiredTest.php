@@ -86,11 +86,11 @@ class OfficeRequiredTest extends TestCase
         $this->withSession(['office_view' => $this->samar]);
 
         $this->get('/maintenance/or-ranges')->assertInertia(fn ($p) => $p->where('office.name', 'Samar')->has('ranges', 2));
-        $this->post("/maintenance/or-ranges/{$spare}/activate")->assertSessionHas('status');
+        $this->post("/maintenance/or-ranges/{$spare}/activate", ['active_id' => $samar, 'reason' => 'x'])->assertSessionHas('status');
         $this->assertSame([$spare, $leyte], DB::table('or_number_ranges')->where('is_active', 1)->orderBy('id')->pluck('id')->all());
 
         // The office the page showed wins over one picked later in another tab.
-        $this->withSession(['office_view' => $this->leyte])->post("/maintenance/or-ranges/{$samar}/activate", ['office_id' => $this->samar])->assertSessionHas('status');
+        $this->withSession(['office_view' => $this->leyte])->post("/maintenance/or-ranges/{$samar}/activate", ['office_id' => $this->samar, 'active_id' => $spare, 'reason' => 'x'])->assertSessionHas('status');
         $this->assertSame([$samar, $leyte], DB::table('or_number_ranges')->where('is_active', 1)->orderBy('id')->pluck('id')->all());
     }
 
@@ -107,7 +107,7 @@ class OfficeRequiredTest extends TestCase
         $this->actingAs(User::factory()->create(['office_id' => null]));
 
         $zip = UploadedFile::fake()->createWithContent('x.zip', 'x');
-        foreach (['/sync/import' => [], '/maintenance/or-ranges' => ['range_start' => '0100'], '/maintenance/legacy-import/upload' => ['source' => $zip]] as $url => $data) {
+        foreach (['/sync/import' => [], '/maintenance/or-ranges' => ['range_start' => '0100', 'range_end' => '0199'], '/maintenance/legacy-import/upload' => ['source' => $zip]] as $url => $data) {
             $this->post($url, $data)
                 ->assertSessionHas('error', fn ($m) => str_contains($m, 'not placed in an office'));
         }

@@ -74,6 +74,23 @@ final class OrRanges
             ->when(trim((string) $end) !== '', fn ($q) => $q->whereRaw('CAST(h.or_no AS UNSIGNED) <= ?', [(int) $end]));
     }
 
+    /** How many forms the range has. */
+    public static function quantity(object $range): int
+    {
+        return (int) $range->range_end - (int) $range->range_start + 1;
+    }
+
+    /** How many of its numbers are on no receipt, counted from the receipts themselves: the saved counter and flag can be out of date. */
+    public static function remaining(object $range): int
+    {
+        // Any row counts, a deleted one too: the unique key would refuse its number.
+        $used = DB::table('or_headers')->where('office_id', $range->office_id)->whereRaw("or_no REGEXP '^[0-9]+$'")
+            ->whereRaw('CAST(or_no AS UNSIGNED) BETWEEN ? AND ?', [(int) $range->range_start, (int) $range->range_end])
+            ->distinct()->count(DB::raw('CAST(or_no AS UNSIGNED)'));
+
+        return max(0, self::quantity($range) - $used);
+    }
+
     /**
      * Moves the range's counter to its first free number, skipping any already on a
      * receipt (an import, a restore, earlier issuing) and marks it used up when none is left.

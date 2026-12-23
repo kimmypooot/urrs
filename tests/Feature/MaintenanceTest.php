@@ -308,7 +308,7 @@ class MaintenanceTest extends TestCase
         $this->put("/maintenance/signatories/{$id}", ['signat_name' => 'X', 'designation' => 'Y'])->assertNotFound();
     }
 
-    public function test_a_new_or_range_becomes_active_and_skips_numbers_already_on_receipts(): void
+    public function test_a_new_or_range_waits_and_its_counter_skips_numbers_already_on_receipts(): void
     {
         foreach (['0005', '0006'] as $no) {
             OrHeader::forceCreate(['office_id' => self::homeOffice(), 'or_no' => $no, 'or_date' => '2026-01-02', 'or_date_original' => '2026-01-02', 'payor' => 'X', 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'total' => 1, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T']);
@@ -316,22 +316,24 @@ class MaintenanceTest extends TestCase
         $this->post('/maintenance/or-ranges', ['range_start' => '0001', 'range_end' => '0004'])->assertSessionHasNoErrors();
         $this->post('/maintenance/or-ranges', ['range_start' => '0005', 'range_end' => '0050'])->assertSessionHas('status');
 
-        $this->assertSame(1, DB::table('or_number_ranges')->where('is_active', 1)->count());
-        $this->assertDatabaseHas('or_number_ranges', ['range_start' => '0005', 'current_no' => '0007', 'is_active' => 1]);
+        $this->assertSame(0, DB::table('or_number_ranges')->where('is_active', 1)->count());
+        $this->assertDatabaseHas('or_number_ranges', ['range_start' => '0005', 'current_no' => '0007']);
     }
 
     public function test_a_used_up_range_cannot_be_activated_and_the_active_one_cannot_be_deleted(): void
     {
         $this->post('/maintenance/or-ranges', ['range_start' => '0001', 'range_end' => '0002']);
         $active = DB::table('or_number_ranges')->value('id');
+        $this->post("/maintenance/or-ranges/{$active}/activate", ['active_id' => null])->assertSessionHas('status');
         $this->delete("/maintenance/or-ranges/{$active}")->assertSessionHas('error');
 
-        $old = DB::table('or_number_ranges')->insertGetId(['office_id' => self::homeOffice(), 'range_start' => '9001', 'range_end' => '9002', 'current_no' => '9002', 'is_active' => 0, 'is_exhausted' => 1, 'created_by' => 'T']);
-        $this->post("/maintenance/or-ranges/{$old}/activate")->assertSessionHas('error');
+        $old = DB::table('or_number_ranges')->insertGetId(['office_id' => self::homeOffice(), 'range_start' => '9001', 'range_end' => '9001', 'current_no' => '9001', 'is_active' => 0, 'is_exhausted' => 1, 'created_by' => 'T']);
+        OrHeader::forceCreate(['office_id' => self::homeOffice(), 'or_no' => '9001', 'or_date' => '2026-01-02', 'or_date_original' => '2026-01-02', 'payor' => 'X', 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'total' => 1, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T']);
+        $this->post("/maintenance/or-ranges/{$old}/activate", ['active_id' => $active, 'reason' => 'x'])->assertSessionHas('error');
         $this->assertDatabaseHas('or_number_ranges', ['id' => $active, 'is_active' => 1]);
 
         $other = DB::table('or_number_ranges')->insertGetId(['office_id' => self::homeOffice(), 'range_start' => '8001', 'range_end' => '8010', 'current_no' => '8001', 'is_active' => 0, 'created_by' => 'T']);
-        $this->post("/maintenance/or-ranges/{$other}/activate")->assertSessionHas('status');
+        $this->post("/maintenance/or-ranges/{$other}/activate", ['active_id' => $active, 'reason' => 'x'])->assertSessionHas('status');
         $this->assertDatabaseHas('or_number_ranges', ['id' => $other, 'is_active' => 1]);
         $this->assertDatabaseHas('or_number_ranges', ['id' => $active, 'is_active' => 0]);
         $this->delete("/maintenance/or-ranges/{$active}")->assertSessionHas('status');

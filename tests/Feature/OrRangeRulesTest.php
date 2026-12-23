@@ -73,11 +73,10 @@ class OrRangeRulesTest extends TestCase
         $this->assertSame([[$active, 1]], DB::table('or_number_ranges')->get()->map(fn ($r) => [$r->id, (int) $r->is_active])->all());
     }
 
-    public function test_a_range_may_end_in_more_digits_or_have_no_end(): void
+    public function test_a_range_may_end_in_more_digits(): void
     {
         $this->add('999', '1000')->assertSessionHasNoErrors();
-        $this->add('2000', null)->assertSessionHasNoErrors();
-        $this->assertSame(2, DB::table('or_number_ranges')->count());
+        $this->assertSame(1, DB::table('or_number_ranges')->count());
     }
 
     public function test_numbers_on_another_offices_receipts_cannot_be_registered(): void

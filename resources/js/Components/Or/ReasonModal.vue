@@ -21,6 +21,7 @@ const props = defineProps({
     url: { type: String, required: true },
     confirm: { type: String, required: true },
     id: { type: String, required: true },
+    label: { type: String, default: 'Reason' },
 });
 
 const emit = defineEmits(['close']);
@@ -46,8 +47,8 @@ const submit = () =>
     <Modal :open="open" :title="title" :tone="tone" :icon="icon" size="md" @close="emit('close')">
         <form :id="`${id}-form`" class="space-y-4" @submit.prevent="submit">
             <Alert :tone="tone === 'danger' ? 'danger' : 'warning'"><slot /></Alert>
-            <FormGroup :id="`${id}-reason`" label="Reason" :error="form.errors.reason" required>
-                <Textarea :id="`${id}-reason`" ref="field" v-model="form.reason" :rows="3" :maxlength="255" :invalid="Boolean(form.errors.reason)" required placeholder="Enter reason…" />
+            <FormGroup :id="`${id}-reason`" :label="label" :error="form.errors.reason" required>
+                <Textarea :id="`${id}-reason`" ref="field" v-model="form.reason" :rows="3" :maxlength="255" :invalid="Boolean(form.errors.reason)" required :placeholder="`Enter ${label.toLowerCase()}…`" />
             </FormGroup>
         </form>
         <template #footer>
