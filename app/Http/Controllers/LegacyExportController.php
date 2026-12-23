@@ -76,7 +76,7 @@ class LegacyExportController extends Controller
 
         return Inertia::render('Legacy/Export', [
             'from' => $from, 'to' => $to, 'cutoff' => $cutoff, 'error' => $error, 'summary' => $summary,
-            'history' => (new LegacyExportHistory)->recent(15),
+            'history' => (new LegacyExportHistory)->recent(15), 'showOffice' => OfficeScope::seesAllOffices(),
             'zipOk' => PhpZip::available(), 'keepDays' => self::KEEP_DAYS,
         ]);
     }
@@ -180,7 +180,7 @@ class LegacyExportController extends Controller
             return redirect('/maintenance/legacy-export/result/'.$export['export_code'])->with('error', 'The package is no longer stored on the server. Packages are kept for '.self::KEEP_DAYS.' days. Generate the export again.');
         }
         (new LegacyExportHistory)->markDownloaded((int) $export['id']);
-        AuditEntry::record('legacy_export_download', 'legacy_exports', $export['export_code'], null, null, $request->user()->username, 'Downloaded legacy export package '.$export['export_code'].'.');
+        AuditEntry::record('legacy_export_download', 'legacy_exports', $export['export_code'], null, null, $request->user()->username, 'Downloaded legacy export package '.$export['export_code'].'.', $export['office_id']);
 
         return response()->download($zip, LegacyExportPackager::zipName($export['period_from'], $export['period_to']), ['Content-Type' => 'application/zip', 'X-Content-Type-Options' => 'nosniff']);
     }

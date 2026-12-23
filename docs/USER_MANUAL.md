@@ -845,6 +845,8 @@ The legacy system recognises only Cash, Check and Money Order. LDDAP and EFT rec
 
 The foot of the screen lists recent exports: Export ID, date and time, user, coverage period, OR and detail counts, total, file names, validation result and status (Ready to download, Downloaded, Failed). Every export is also written to the audit log.
 
+You see, open and download only your own office's exports. Administrators see every office's, with the office named. An export that is not tied to one office, such as one made while all offices were shown, is for administrators only.
+
 ---
 
 ## 10. Administration

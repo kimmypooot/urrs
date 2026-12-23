@@ -15,7 +15,7 @@ defineOptions({ layout: AppLayout });
 /** Legacy System Export: receipts as ORREC.DBF and ORDET.DBF for the legacy receipt system. */
 const props = defineProps({
     from: String, to: String, cutoff: { type: String, default: null }, error: { type: String, default: null },
-    summary: { type: Object, default: null }, history: { type: Array, required: true }, zipOk: Boolean, keepDays: Number,
+    summary: { type: Object, default: null }, history: { type: Array, required: true }, zipOk: Boolean, keepDays: Number, showOffice: Boolean,
 });
 
 const period = useForm({ from: props.from, to: props.to });
@@ -119,16 +119,16 @@ const labels = { ORNO: 'OR number', FUND_NO: 'Fund number', CODE: 'Account code'
 
     <Card title="Recent exports">
         <div class="overflow-x-auto"><table class="w-full text-sm">
-            <thead><tr class="border-b border-border text-left text-xs uppercase text-text-muted"><th class="p-2">Export ID</th><th class="p-2">Period</th><th class="p-2 text-right">ORs</th><th class="p-2 text-right">Total</th><th class="p-2">By</th><th class="p-2">Status</th><th class="p-2"></th></tr></thead>
+            <thead><tr class="border-b border-border text-left text-xs uppercase text-text-muted"><th class="p-2">Export ID</th><th v-if="showOffice" class="p-2">Office</th><th class="p-2">Period</th><th class="p-2 text-right">ORs</th><th class="p-2 text-right">Total</th><th class="p-2">By</th><th class="p-2">Status</th><th class="p-2"></th></tr></thead>
             <tbody>
                 <tr v-for="h in history" :key="h.id" class="border-b border-border/50">
-                    <td class="p-2 font-mono">{{ h.export_code }}</td><td class="p-2">{{ h.period_from }} to {{ h.period_to }}</td>
+                    <td class="p-2 font-mono">{{ h.export_code }}</td><td v-if="showOffice" class="p-2">{{ h.office_name ?? 'Not tied to one office' }}</td><td class="p-2">{{ h.period_from }} to {{ h.period_to }}</td>
                     <td class="p-2 text-right">{{ num(h.orrec_count) }}</td><td class="p-2 text-right tabular-nums">{{ money(h.total_amount) }}</td>
                     <td class="p-2">{{ h.exported_by }}<span class="block text-xs text-text-muted">{{ h.exported_at }}</span></td>
                     <td class="p-2"><Badge :tone="(status[h.status] ?? ['neutral'])[0]">{{ (status[h.status] ?? [null, h.status])[1] }}</Badge></td>
                     <td class="p-2 text-right"><Link v-if="['generated', 'downloaded'].includes(h.status)" :href="`/maintenance/legacy-export/result/${h.export_code}`" class="text-primary underline">Open</Link></td>
                 </tr>
-                <tr v-if="!history.length"><td colspan="7" class="p-4 text-center text-text-muted">No exports yet.</td></tr>
+                <tr v-if="!history.length"><td :colspan="showOffice ? 8 : 7" class="p-4 text-center text-text-muted">No exports yet.</td></tr>
             </tbody>
         </table></div>
         <p class="mt-2 text-xs text-text-muted">Packages are kept on the server for {{ keepDays }} days; the history is kept for good.</p>
