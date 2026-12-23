@@ -17,6 +17,19 @@ final class DepositsPdf
      */
     public static function render(array $byFund, array $totals, string $from, string $to, string $agencyName, string $generatedBy, array $sign): string
     {
+        // How many pages there are is known only once they are laid out: lay out again when the first guess of one was wrong.
+        [$pdf, $pages] = self::build($byFund, $totals, $from, $to, $agencyName, $generatedBy, $sign, 1);
+
+        return $pages === 1 ? $pdf : self::build($byFund, $totals, $from, $to, $agencyName, $generatedBy, $sign, $pages)[0];
+    }
+
+    /**
+     * @param  list<array>  $byFund
+     * @param  array{prepared: array{name:string,designation:string}, approved: array{name:string,designation:string}}  $sign
+     * @return array{string, int} the PDF and how many pages it has
+     */
+    private static function build(array $byFund, array $totals, string $from, string $to, string $agencyName, string $generatedBy, array $sign, int $totalPages): array
+    {
         $agencyName = mb_strtoupper($agencyName);
         $generatedAt = date('m/d/Y h:i A');
         $preparedName = $sign['prepared']['name'];
@@ -49,11 +62,8 @@ final class DepositsPdf
         $hdrH = 8.0;   // column-header row height
         $subH = 6.0;   // summary row height
 
-        // Approximate height consumed by page header + table column headers
-        $pageHeaderH = 38.0;
-
         // Explanatory note under each fund summary. Declared once here so the
-        // renderer and the page-count pre-pass wrap and measure the same string.
+        // summary block is measured with the same string it prints.
         $summaryNote = 'Daily Deposit Variance = amount deposited on that collection date minus '
             .'the collections for that date.   Overall Deposit Variance = total deposits minus '
             .'total collections for the period.   Positive = over-deposit, negative = '
@@ -109,7 +119,6 @@ final class DepositsPdf
             return ['total' => array_sum($subHeights), 'subHeights' => $subHeights];
         };
 
-        // ── Pre-compute total page count (dry run) ────────────────────────────
         $pdf_probe = new SimplePdf;
         $pdf_probe->SetMargins($lm, $tm, 297.0 - $rm);
         $pdf_probe->SetFont('', 7.5);
@@ -120,71 +129,8 @@ final class DepositsPdf
         $pdf_probe->SetFont('I', 7);
         $summaryH = 3 + $subH + $subH + ($subH + 2)
                   + $pdf_probe->cellHeight($summaryNote, $W, 6) + 1;
-        $pdf_probe->SetFont('', 7.5);
 
         $fundCount = count($byFund);
-        $totalPages = 0;
-        if ($fundCount > 1) {
-            $totalPages++;
-        }
-        foreach ($byFund as $fund) {
-            $totalPages++;
-            $y = $tm + $pageHeaderH;
-            foreach ($fund['rows'] as $row) {
-                $blockInfo = $measureBlock(
-                    $pdf_probe, $row,
-                    $wOR, $wMode, $wDDate, $wDep, $wBal, $wRem, $minRowH
-                );
-                $blockH = $blockInfo['total'];
-                if ($y + $blockH > $bodyBottom) {
-                    $totalPages++;
-                    $y = $tm + $pageHeaderH;
-                }
-                $y += $blockH;
-            }
-            // Fund summary block, including its wrapped explanatory note
-            if ($y + $summaryH > $bodyBottom) {
-                $totalPages++;
-                $y = $tm + $pageHeaderH;
-            }
-            $y += $summaryH;
-
-            // REMARKS: heading band plus one measured entry per line. Measured
-            // exactly as $drawRemarks draws it, so "Page N of M" stays truthful.
-            $pdf_probe->SetFont('', 7.5);
-            $remProbe = DepositVariance::remarks($fund['rows'], 'PHP ', '-');
-            $probeItems = [];
-            foreach ($remProbe['lines'] as $i => $line) {
-                $probeItems[] = ($i + 1).'. '.$line;
-            }
-            $probeItems[] = $remProbe['note'];
-
-            $y += 2;
-            if ($y + 6 + $pdf_probe->cellHeight($probeItems[0], $W - 4, 5) > $bodyBottom) {
-                $totalPages++;
-                $y = $tm + $pageHeaderH;
-            }
-            $y += 6;
-            foreach ($probeItems as $text) {
-                $h = $pdf_probe->cellHeight($text, $W - 4, 5);
-                if ($y + $h > $bodyBottom) {
-                    $totalPages++;
-                    $y = $tm + $pageHeaderH + 6;
-                }
-                $y += $h;
-            }
-            if (! ($fund['reconciliation']['passed'] ?? true)) {
-                $y += 6;
-            }
-            $y += 1;
-
-            // Signature block (~34 mm)
-            if ($y + 34 > $bodyBottom) {
-                $totalPages++;
-            }
-        }
-        $totalPages = max(1, $totalPages);
-
         $pageNo = 0;
 
         $pdf = new SimplePdf;
@@ -192,7 +138,7 @@ final class DepositsPdf
 
         // ── Closure: draw footer ──────────────────────────────────────────────
         $drawFooter = function () use (
-            $pdf, $lm, $rm, $W, $generatedBy, $generatedAt, &$pageNo, &$totalPages
+            $pdf, $lm, $rm, $W, $generatedBy, $generatedAt, &$pageNo, $totalPages
         ): void {
             $pdf->SetY(-14);
             $pdf->SetDrawColor(190, 190, 190);
@@ -664,6 +610,6 @@ final class DepositsPdf
 
         $pdf->SetTitle('Summary of Collections and Deposits');
 
-        return $pdf->toString();
+        return [$pdf->toString(), $pageNo];
     }
 }

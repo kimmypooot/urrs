@@ -7,6 +7,7 @@ use App\Models\Fund;
 use App\Models\OrHeader;
 use App\Models\User;
 use App\Services\DepositSummary;
+use App\Support\DepositsPdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -139,5 +140,35 @@ class DepositTest extends TestCase
 
         $this->assertSame([], DepositSummary::byFund('2026-07-01', '2026-07-10'));
         $this->assertCount(1, DepositSummary::remarkOnly('2026-07-01', '2026-07-10', '', []));
+    }
+
+    public function test_every_pdf_page_is_numbered_out_of_the_real_total(): void
+    {
+        $fund = fn (string $no, int $days, bool $agrees = true): array => [
+            'fund_no' => $no, 'fund_desc' => 'FUND', 'subtotals' => ['total_collections' => 100.0 * $days, 'total_deposits' => 100.0 * $days, 'overall_variance' => 0.0],
+            'reconciliation' => ['passed' => $agrees, 'difference' => 0.0],
+            'rows' => array_map(fn (int $i) => [
+                'collection_date' => date('Y-m-d', strtotime("2026-01-01 +{$i} days")), 'or_range_display' => '1 - 9', 'total_collections' => 100.0, 'total_deposits' => 100.0,
+                'daily_variance' => 0.0, 'status' => 'balanced', 'has_deposits' => true,
+                'deposits' => [['mode_label' => 'Cash', 'deposit_date' => '2026-01-02', 'amount' => 100.0, 'remarks' => '']],
+            ], range(1, $days)),
+        ];
+        $sign = ['prepared' => ['name' => 'A', 'designation' => 'a'], 'approved' => ['name' => 'B', 'designation' => 'b']];
+        $reports = ['no funds' => [], 'two funds' => [$fund('01', 14), $fund('02', 60)], 'a note that the figures disagree' => [$fund('01', 14, false)]];
+        foreach (range(1, 60) as $days) {
+            $reports["{$days} days"] = [$fund('01', $days)];
+        }
+
+        $wrong = [];
+        foreach ($reports as $name => $byFund) {
+            $pdf = DepositsPdf::render($byFund, ['total_collections' => 0, 'total_deposits' => 0, 'overall_variance' => 0], '2026-01-01', '2026-03-31', 'CSC', 'T', $sign);
+            $pages = preg_match_all('~/Type /Page\b~', $pdf);
+            preg_match_all('/Page \d+ of \d+/', $pdf, $m);
+            if ($m[0] !== array_map(fn (int $n) => "Page {$n} of {$pages}", range(1, $pages))) {
+                $wrong[] = $name;
+            }
+        }
+
+        $this->assertSame([], $wrong);
     }
 }
