@@ -11,9 +11,7 @@
         "laravel/framework": "^13.17",
         "laravel/tinker": "^3.0",
         "openspout/openspout": "^5.13",
-        "setasign/fpdf": "^1.8",
-        "setasign/fpdi": "^2.6",
-        "smalot/pdfparser": "^2.13"
+        "setasign/fpdf": "^1.8"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",
