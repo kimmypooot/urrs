@@ -92,6 +92,14 @@ class OrIssueTest extends TestCase
         $this->assertTrue(OrHeader::where('or_no', '0002')->value('or_date_modified') == 1);
     }
 
+    public function test_a_receipt_cannot_be_issued_with_a_future_date(): void
+    {
+        $this->range();
+
+        $this->issue(['or_date' => now()->addDay()->toDateString()])->assertSessionHasErrors('or_date');
+        $this->assertDatabaseCount('or_headers', 0);
+    }
+
     public function test_a_recycled_number_in_the_active_range_comes_first_oldest_first_and_others_stay(): void
     {
         $this->range('0100', '0200', '0105');

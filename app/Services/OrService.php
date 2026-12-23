@@ -90,7 +90,7 @@ class OrService
             throw new OrRefused($why);
         }
 
-        $f = $this->prepared($in, true);
+        $f = $this->prepared($in);
         $items = AdditionalFees::forIssue($f['items'], $fundNo);
         if ($why = PresetFeeCopies::refusal($f['lines'], count($f['names']), $fundNo)) {
             throw new OrRefused($why);
@@ -167,8 +167,11 @@ class OrService
             if ($orNo !== $or->or_no && OrHeader::ofOffice($or->office_id)->where('or_no', $orNo)->exists()) {
                 throw new OrRefused("OR number {$orNo} already exists. Use a different number.");
             }
+            if ($orNo !== $or->or_no) {
+                OrNumbers::reuse($orNo, $or->office_id);
+            }
 
-            $f = $this->prepared($in, false);
+            $f = $this->prepared($in);
 
             $fundNo = (string) $in['fund_no'];
             $fund = Fund::find($fundNo) ?? throw new OrRefused('Invalid fund selected.');
@@ -244,13 +247,13 @@ class OrService
 
     /**
      * What both forms send, checked and tidied: names in capitals, the payment
-     * details of the chosen mode, and the lines. A line with no code is left out;
-     * when issuing (`$strict`) one with an amount but no code is refused, so the
-     * receipt cannot come out smaller than the total on screen.
+     * details of the chosen mode, and the lines. A blank line is left out; one with
+     * an amount but no code is refused, so the receipt cannot come out smaller
+     * than the total on screen.
      *
      * @return array{payor:string,col_off:string,mode:int,details:array,items:list<array>,lines:list<array>,names:list<string>}
      */
-    private function prepared(array $in, bool $strict): array
+    private function prepared(array $in): array
     {
         $mode = (int) $in['trans_type'];
         $details = $this->paymentDetails($mode, $in);
@@ -274,7 +277,7 @@ class OrService
             $code = trim((string) ($line['code'] ?? ''));
             $amount = round((float) ($line['amount'] ?? 0), 2);
             if ($code === '') {
-                if ($strict && $amount != 0.0) {
+                if ($amount != 0.0) {
                     throw new OrRefused('Line '.($i + 1).' has an amount but no account code. Choose the account code or remove the line.');
                 }
 

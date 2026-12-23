@@ -6,6 +6,7 @@ use App\Exceptions\OrRefused;
 use App\Models\OrHeader;
 use App\Support\OfficeScope;
 use App\Support\OrNumberRange;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -125,6 +126,28 @@ final class OrNumbers
         OfficeScope::own('recycled_or_numbers')->where('or_no', $typed)->delete();
 
         return ['or_no' => $typed, 'assigned' => $next, 'manual' => true];
+    }
+
+    /**
+     * Checks the number an issued receipt is being changed to. Unlike claim(),
+     * any range of the receipt's office will do: the receipt may come from a
+     * booklet that is no longer the active one. Takes the number out of the
+     * recycled pool. Call it inside the transaction that saves the receipt.
+     */
+    public static function reuse(string $typed, ?int $office): void
+    {
+        if (! ctype_digit($typed)) {
+            throw new OrRefused("OR number {$typed} is not valid: use digits only.");
+        }
+        $range = DB::table('or_number_ranges')->where('office_id', $office)->orderByDesc('is_active')->orderBy('id')->lockForUpdate()->get()
+            ->first(fn ($r) => OrNumberRange::inRange($typed, $r->range_start, $r->range_end))
+            ?? throw new OrRefused("OR number {$typed} is not in any of the office's OR number ranges. Check the number on the printed receipt.");
+
+        $written = OrNumberRange::asWritten($typed, trim($range->range_start));
+        if ($written !== $typed) {
+            throw new OrRefused("OR number {$typed} is not written the way its range writes its numbers. Use {$written}.");
+        }
+        DB::table('recycled_or_numbers')->where('office_id', $office)->where('or_no', $typed)->delete();
     }
 
     /** Pool numbers inside the range, oldest first. */

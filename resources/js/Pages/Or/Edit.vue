@@ -15,6 +15,7 @@ const props = defineProps({
     signatories: { type: Array, required: true },
     banks: { type: Array, default: () => [] },
     payeeNames: { type: Array, default: () => [] },
+    today: { type: String, default: null },
 });
 
 const form = useForm({
@@ -46,5 +47,5 @@ const save = () => form.put(`/or/${props.or.id}`, { preserveScroll: true, preser
         </template>
     </PageHeader>
 
-    <ReceiptForm :form="form" :funds="funds" :modes="modes" :signatories="signatories" :banks="banks" :payee-names="payeeNames" @submit="save" />
+    <ReceiptForm :form="form" :funds="funds" :modes="modes" :signatories="signatories" :banks="banks" :payee-names="payeeNames" :today="today" @submit="save" />
 </template>

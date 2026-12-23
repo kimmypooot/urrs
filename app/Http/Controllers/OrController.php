@@ -263,7 +263,7 @@ class OrController extends Controller
 
         // A blank OR number means "the next one", unless the person unlocked the box to type one; a typed one is a manual override.
         $input = $request->validate(['or_no_manual' => ['boolean'], 'or_no' => ['nullable', 'required_if_accepted:or_no_manual', 'string', 'max:10']] + $this->receiptRules(),
-            ['or_no.required_if_accepted' => 'Type the OR number, or choose Use Automatic Number.']);
+            ['or_no.required_if_accepted' => 'Type the OR number, or choose Use Automatic Number.'] + self::RECEIPT_MESSAGES);
 
         if ($refused = $this->unbondedOfficer($request, (string) $input['col_off'])) {
             return $refused;
@@ -323,12 +323,13 @@ class OrController extends Controller
             'funds' => $funds,
             'modes' => collect(PaymentMode::cases())->map(fn ($m) => ['value' => $m->value, 'label' => $m->label()])->all(),
             'signatories' => $this->bondedOfficers(),
+            'today' => now()->toDateString(),
         ]);
     }
 
     public function update(Request $request, OrHeader $or, OrService $service): RedirectResponse
     {
-        $input = $request->validate(['or_no' => ['required', 'string', 'max:10']] + $this->receiptRules());
+        $input = $request->validate(['or_no' => ['required', 'string', 'max:10']] + $this->receiptRules(), self::RECEIPT_MESSAGES);
 
         if ($refused = $this->unbondedOfficer($request, (string) $input['col_off'])) {
             return $refused;
@@ -343,11 +344,13 @@ class OrController extends Controller
         return to_route('or.show', $or)->with('status', "OR #{$orNo} updated successfully.");
     }
 
+    private const RECEIPT_MESSAGES = ['or_date.before_or_equal' => 'The OR date cannot be after today.'];
+
     /** The rules both forms share: the receipt as the person fills it in. */
     private function receiptRules(): array
     {
         return [
-            'or_date' => ['required', 'date_format:Y-m-d'],
+            'or_date' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
             'fund_no' => ['required', 'string', 'max:5'],
             'payor' => ['required', 'string', 'max:100'],
             'col_off' => ['required', 'string', 'max:100'],

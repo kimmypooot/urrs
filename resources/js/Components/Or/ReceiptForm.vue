@@ -28,6 +28,8 @@ const props = defineProps({
     /** Issuing: the number the receipt will get when the OR number is left blank. Editing: null. */
     autoNumber: { type: String, default: null },
     issuing: { type: Boolean, default: false },
+    /** The latest OR date allowed. */
+    today: { type: String, default: null },
 });
 
 defineEmits(['submit']);
@@ -172,7 +174,7 @@ const mode = computed(() => Number(form.trans_type));
                     <Button v-else type="button" class="mt-1" variant="outline" size="sm" icon="refresh" @click="lockOrNo">{{ issuing ? 'Use Automatic Number' : 'Keep the Original Number' }}</Button>
                 </div>
                 <FormGroup id="or_date" label="OR Date" :error="form.errors.or_date" required>
-                    <DatePicker id="or_date" v-model="form.or_date" required :invalid="Boolean(form.errors.or_date)" />
+                    <DatePicker id="or_date" v-model="form.or_date" :max="today" required :invalid="Boolean(form.errors.or_date)" />
                 </FormGroup>
                 <FormGroup id="fund_no" label="Fund" :error="form.errors.fund_no" required>
                     <Combobox id="fund_no" :model-value="form.fund_no" :options="funds.map((f) => ({ value: f.fund_no, label: f.label }))" :placeholder="issuing ? 'Choose a fund' : null" required @update:model-value="fundChanged" />

@@ -158,7 +158,7 @@ const peso = (amount) => '₱ ' + Number(amount).toLocaleString('en-PH', { minim
             <Alert v-else-if="issue.inventory.status === 'low'" tone="warning" :title="issue.inventory.message.title" class="mb-4">{{ issue.inventory.message.summary }}. {{ issue.inventory.message.guidance }}</Alert>
             <Alert v-if="issue.office && !issue.blocked && issue.next" tone="info" class="mb-4">Funds shown are those active for {{ issue.office }}.</Alert>
 
-            <ReceiptForm :form="form" :funds="issue.funds" :modes="issue.modes" :signatories="issue.signatories" :banks="issue.banks" :payee-names="issue.payeeNames" :auto-number="issue.next?.or_no ?? null" issuing @submit="submit" />
+            <ReceiptForm :form="form" :funds="issue.funds" :modes="issue.modes" :signatories="issue.signatories" :banks="issue.banks" :payee-names="issue.payeeNames" :today="issue.today" :auto-number="issue.next?.or_no ?? null" issuing @submit="submit" />
         </template>
         <template #footer>
             <Button variant="outline" :disabled="form.processing" @click="close">Cancel</Button>

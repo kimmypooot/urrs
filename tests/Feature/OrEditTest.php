@@ -128,6 +128,7 @@ class OrEditTest extends TestCase
 
     public function test_the_or_number_can_change_but_not_to_one_already_used(): void
     {
+        $this->range('0001', '0099');
         $or = $this->receipt('0001');
         $this->receipt('0002');
 
@@ -141,6 +142,75 @@ class OrEditTest extends TestCase
         $this->save($or, ['payor' => 'someone else'])->assertSessionHas('status'); // same number: no number change on record
         $entry = DB::table('audit_log')->where('event_type', 'or_number_manual')->sole();
         $this->assertSame([['or_no' => '0001'], '0009', $or->id], [json_decode($entry->old_value, true), json_decode($entry->new_value, true)['or_no'], json_decode($entry->new_value, true)['or_id']]);
+    }
+
+    private function range(string $start, ?string $end, int $active = 1): void
+    {
+        DB::table('or_number_ranges')->insert(['range_start' => $start, 'range_end' => $end, 'current_no' => $start, 'is_active' => $active, 'created_by' => 'T']);
+    }
+
+    public function test_a_changed_number_must_fit_one_of_the_offices_ranges(): void
+    {
+        $this->range('0001', '0050', 0);   // an earlier booklet
+        $this->range('0101', '0150');
+        $or = $this->receipt('0001');
+
+        $this->save($or, ['or_no' => 'ABC-9'])->assertSessionHas('error', 'OR number ABC-9 is not valid: use digits only.');
+        $this->save($or, ['or_no' => '0099'])->assertSessionHas('error', "OR number 0099 is not in any of the office's OR number ranges. Check the number on the printed receipt.");
+        $this->save($or, ['or_no' => '9'])->assertSessionHas('error', 'OR number 9 is not written the way its range writes its numbers. Use 0009.');
+        $this->assertSame('0001', $or->refresh()->or_no);
+
+        $this->save($or, ['or_no' => '0009'])->assertSessionHas('status');
+        $this->assertSame('0009', $or->refresh()->or_no);
+    }
+
+    public function test_a_range_of_another_office_does_not_count(): void
+    {
+        $other = DB::table('offices')->insertGetId(['office_name' => 'Samar', 'imis_code' => 'SFO', 'office_address' => 'A', 'contact_details' => 'N/A']);
+        $this->range('0001', '0050');
+        DB::table('or_number_ranges')->update(['office_id' => $other]);
+        $or = $this->receipt('0001');
+
+        $this->save($or, ['or_no' => '0009'])->assertSessionHas('error');
+        $this->assertSame('0001', $or->refresh()->or_no);
+    }
+
+    public function test_a_number_outside_every_range_may_stay_when_it_is_not_changed(): void
+    {
+        $or = $this->receipt('7777');
+
+        $this->save($or, ['payor' => 'someone else'])->assertSessionHas('status');
+        $this->assertSame('SOMEONE ELSE', $or->refresh()->payor);
+    }
+
+    public function test_a_number_taken_from_the_recycled_pool_leaves_it(): void
+    {
+        $this->range('0001', '0050');
+        DB::table('recycled_or_numbers')->insert(['or_no' => '0009', 'recycled_at' => now(), 'recycled_by' => 'T']);
+
+        $this->save($this->receipt('0001'), ['or_no' => '0009'])->assertSessionHas('status');
+        $this->assertDatabaseCount('recycled_or_numbers', 0);
+    }
+
+    public function test_an_amount_without_an_account_code_is_refused_not_dropped(): void
+    {
+        $or = $this->receipt();
+        $line = $this->form($or)['items'][0];
+
+        $this->save($or, ['items' => [$line, ['code' => '', 'amount' => 500]]])
+            ->assertSessionHas('error', 'Line 2 has an amount but no account code. Choose the account code or remove the line.');
+        $this->assertSame('100.00', $or->refresh()->total);
+
+        $this->save($or, ['items' => [$line, ['code' => '', 'amount' => '']]])->assertSessionHas('status'); // a blank line is still left out
+        $this->assertSame(1, $or->items()->count());
+    }
+
+    public function test_a_future_date_is_refused_and_today_is_fine(): void
+    {
+        $or = $this->receipt();
+
+        $this->save($or, ['or_date' => now()->addDay()->toDateString()])->assertSessionHasErrors(['or_date' => 'The OR date cannot be after today.']);
+        $this->save($or, ['or_date' => now()->toDateString()])->assertSessionHasNoErrors()->assertSessionHas('status');
     }
 
     public function test_a_cancelled_or_imported_receipt_cannot_be_edited(): void
