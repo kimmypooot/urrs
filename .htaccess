@@ -1,0 +1,13 @@
+# Only public/ may be reached over the web. The project folder sits inside
+# Apache's htdocs, so without this .env, logs, source and .git would be served.
+# public/.htaccess has its own RewriteEngine On, so these rules stop there.
+# Without mod_rewrite, everything is refused, public/ included.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(?!public(/|$)) - [F]
+</IfModule>
+<IfModule !mod_rewrite.c>
+    Require all denied
+</IfModule>
+
+Options -Indexes
