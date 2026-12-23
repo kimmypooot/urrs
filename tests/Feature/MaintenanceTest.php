@@ -463,28 +463,30 @@ class MaintenanceTest extends TestCase
 
     public function test_settings_are_saved_and_validated(): void
     {
-        $ok = ['agency_name' => 'CSC RO VIII', 'low_or_number_alert' => 25, 'low_or_alert_frequency' => 3, 'lx300_printer' => '\\\\localhost\\LX300', 'or_print_confirm' => false, 'legacy_cutoff_date' => '2025-12-31'];
+        $office = $this->homeOffice();
+        $ok = ['office_id' => $office, 'agency_name' => 'CSC RO VIII', 'low_or_number_alert' => 25, 'low_or_alert_frequency' => 3, 'lx300_printer' => '\\\\localhost\\LX300', 'or_print_confirm' => false, 'legacy_cutoff_date' => '2025-12-31'];
 
         $this->put('/settings', $ok)->assertSessionHasNoErrors();
         $this->assertDatabaseHas('settings', ['setting_key' => 'agency_name', 'setting_value' => 'CSC RO VIII']);
-        $this->assertDatabaseHas('settings', ['setting_key' => 'low_or_number_alert', 'setting_value' => '25']);
-        $this->assertDatabaseHas('settings', ['setting_key' => 'or_print_confirm', 'setting_value' => '0']);
-        $this->assertDatabaseHas('settings', ['setting_key' => 'legacy_cutoff_date', 'setting_value' => '2025-12-31']);
-        $this->get('/settings')->assertInertia(fn ($page) => $page->where('values.low_or_number_alert', 25)->where('values.or_print_confirm', false));
+        $this->assertDatabaseHas('settings', ['setting_key' => "low_or_number_alert@{$office}", 'setting_value' => '25']);
+        $this->assertDatabaseHas('settings', ['setting_key' => "or_print_confirm@{$office}", 'setting_value' => '0']);
+        $this->assertDatabaseHas('settings', ['setting_key' => "legacy_cutoff_date@{$office}", 'setting_value' => '2025-12-31']);
+        $this->get("/settings?office_id={$office}")->assertInertia(fn ($page) => $page->where('values.low_or_number_alert', 25)->where('values.or_print_confirm', false));
 
         foreach ([['low_or_number_alert', 0], ['low_or_number_alert', 1000], ['low_or_alert_frequency', 'x'], ['lx300_printer', 'a;b'], ['legacy_cutoff_date', now()->addDay()->toDateString()], ['legacy_cutoff_date', '2026-02-30']] as [$key, $bad]) {
             $this->put('/settings', [$key => $bad] + $ok)->assertSessionHasErrors($key);
         }
-        $this->assertDatabaseHas('settings', ['setting_key' => 'low_or_number_alert', 'setting_value' => '25']);
+        $this->assertDatabaseHas('settings', ['setting_key' => "low_or_number_alert@{$office}", 'setting_value' => '25']);
     }
 
     public function test_a_blank_cutoff_clears_it_and_the_change_is_audited_with_its_old_value(): void
     {
-        $base = ['agency_name' => '', 'low_or_number_alert' => 10, 'low_or_alert_frequency' => 1, 'lx300_printer' => 'LX-300', 'or_print_confirm' => true];
+        $office = $this->homeOffice();
+        $base = ['office_id' => $office, 'agency_name' => '', 'low_or_number_alert' => 10, 'low_or_alert_frequency' => 1, 'lx300_printer' => 'LX-300', 'or_print_confirm' => true];
         $this->put('/settings', $base + ['legacy_cutoff_date' => '2025-01-01']);
         $this->put('/settings', $base + ['legacy_cutoff_date' => ''])->assertSessionHas('status');
 
-        $this->assertDatabaseHas('settings', ['setting_key' => 'legacy_cutoff_date', 'setting_value' => '']);
+        $this->assertDatabaseHas('settings', ['setting_key' => "legacy_cutoff_date@{$office}", 'setting_value' => '']);
         $entry = AuditEntry::where('table_name', 'settings')->latest('id')->first();
         $this->assertSame('2025-01-01', json_decode($entry->old_value, true)['legacy_cutoff_date']);
     }

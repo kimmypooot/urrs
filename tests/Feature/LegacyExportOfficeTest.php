@@ -37,9 +37,10 @@ class LegacyExportOfficeTest extends TestCase
         $this->app->useStoragePath($this->storage);
 
         Fund::forceCreate(['fund_no' => '01', 'fund_desc' => 'GENERAL', 'fund_acct' => 'A']);
-        DB::table('settings')->updateOrInsert(['setting_key' => 'legacy_cutoff_date'], ['setting_value' => '2026-03-31']);
         $this->leyte = $this->office('Leyte', 'LFO');
         $this->samar = $this->office('Samar', 'SFO');
+        $this->cutoff($this->leyte, '2026-03-31');
+        $this->cutoff($this->samar, '2026-03-31');
         $this->ana = User::factory()->create(['office_id' => $this->leyte]);
         $this->ben = User::factory()->create(['office_id' => $this->samar]);
         $this->admin = User::factory()->administrator()->create();
@@ -51,6 +52,11 @@ class LegacyExportOfficeTest extends TestCase
     {
         File::deleteDirectory($this->storage);
         parent::tearDown();
+    }
+
+    private function cutoff(int $office, string $date): void
+    {
+        DB::table('settings')->updateOrInsert(['setting_key' => "legacy_cutoff_date@{$office}"], ['setting_value' => $date]);
     }
 
     private function office(string $name, string $code): int
@@ -135,6 +141,32 @@ class LegacyExportOfficeTest extends TestCase
 
         $prior = $this->page($this->ana)['summary']['prior'];
         $this->assertSame([false, [], ['0001']], [$prior['first_export'], $prior['same_period'], $prior['previously_exported']]);
+    }
+
+    public function test_each_offices_export_follows_its_own_cutoff_date(): void
+    {
+        $this->cutoff($this->samar, '2026-04-15');
+
+        $this->assertNull($this->page($this->ana)['error']);
+        $this->assertStringContainsString('April 15, 2026', $this->page($this->ben)['error']);
+        // The office picked by an administrator, not the administrator's own.
+        $boss = User::factory()->administrator()->create(['office_id' => $this->leyte]);
+        $page = $this->actingAs($boss)->get("/maintenance/legacy-export?from=2026-04-01&to=2026-04-30&office_id={$this->samar}")->viewData('page')['props'];
+        $this->assertSame('2026-04-15', $page['cutoff']);
+    }
+
+    public function test_an_export_of_all_offices_starts_after_every_offices_cutoff(): void
+    {
+        $this->cutoff($this->samar, '2026-04-15');
+        $this->assertStringContainsString('April 15, 2026', $this->page($this->admin)['error']);
+
+        $this->cutoff($this->samar, '');
+        $this->assertStringContainsString('Samar', $this->page($this->admin)['error']);
+
+        // An office with no receipts has nothing to be exported twice.
+        $this->cutoff($this->samar, '2026-03-31');
+        $this->office('Biliran', 'BFO');
+        $this->assertNull($this->page($this->admin)['error']);
     }
 
     public function test_exports_made_before_get_the_office_of_their_receipts_only_when_it_is_one(): void

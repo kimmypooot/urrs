@@ -89,7 +89,7 @@ class LegacyTest extends TestCase
             ->assertInertia(fn ($p) => $p->whereNull('summary')->where('error', fn ($e) => str_contains($e, 'double the totals')));
 
         DB::table('settings')->where('setting_key', 'legacy_cutoff_date')->update(['setting_value' => '']);
-        $this->preview()->assertInertia(fn ($p) => $p->where('error', fn ($e) => str_contains($e, 'Cutoff Date has not been set')));
+        $this->preview()->assertInertia(fn ($p) => $p->where('error', fn ($e) => str_contains($e, 'no Legacy Cutoff Date is set for')));
     }
 
     public function test_generating_needs_the_confirmations_and_a_matching_preview(): void

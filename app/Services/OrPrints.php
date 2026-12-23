@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Exceptions\OrPrintRefused;
 use App\Models\OrHeader;
 use App\Models\OrPrintRequest;
+use App\Support\OfficeSettings;
 use App\Support\OrPrintHistory;
 use Illuminate\Support\Facades\DB;
 
@@ -29,10 +30,10 @@ final class OrPrints
         return (bool) preg_match('/^[a-f0-9]{32}$/', $uid);
     }
 
-    /** The OR Pre-Print Confirmation setting. Only an explicit "0" turns the preview off. */
-    public static function confirmBeforePrint(): bool
+    /** The office's OR Pre-Print Confirmation setting. Only an explicit "0" turns the preview off. */
+    public static function confirmBeforePrint(?int $office): bool
     {
-        return trim((string) DB::table('settings')->where('setting_key', self::CONFIRM_SETTING)->value('setting_value')) !== '0';
+        return trim((string) OfficeSettings::get(self::CONFIRM_SETTING, $office)) !== '0';
     }
 
     /** @return array<string, mixed> history as the page needs it */

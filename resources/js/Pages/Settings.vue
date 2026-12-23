@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { Head, useForm } from '@inertiajs/vue3';
+import Alert from '@cscro8/ui/Components/Feedback/Alert.vue';
 import DatePicker from '@cscro8/ui/Components/Forms/DatePicker.vue';
 import Switch from '@cscro8/ui/Components/Forms/Switch.vue';
 import TextInput from '@cscro8/ui/Components/Forms/TextInput.vue';
@@ -12,8 +13,12 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 
 defineOptions({ layout: AppLayout });
 
-/** System settings: the values this installation reads. Each is checked again by the server. */
-const props = defineProps({ values: { type: Object, required: true } });
+/** System settings: the agency name is the region's, the rest belong to one office. Each is checked again by the server. */
+const props = defineProps({
+    values: { type: Object, required: true },
+    /** Whose settings these are; null for an administrator with no office who has not picked one. */
+    office: { type: Object, default: null },
+});
 
 const form = useForm({ ...props.values, legacy_cutoff_date: props.values.legacy_cutoff_date ?? '' });
 const today = new Date().toISOString().slice(0, 10);
@@ -35,20 +40,24 @@ const submit = async () => {
         });
         if (!ok) return (form.legacy_cutoff_date = saved);
     }
-    form.put('/settings', { preserveScroll: true });
+    // Sent with the save, so an office picked in another tab cannot redirect it.
+    form.transform((d) => ({ ...d, office_id: props.office?.id })).put('/settings', { preserveScroll: true });
 };
 </script>
 
 <template>
     <Head title="System Settings" />
 
-    <PageHeader title="System Settings" description="General settings for this installation." :breadcrumbs="[{ label: 'Home', href: '/dashboard' }, { label: 'Administration' }, { label: 'System Settings' }]" />
+    <PageHeader title="System Settings" description="The agency name, and the settings of each office." :breadcrumbs="[{ label: 'Home', href: '/dashboard' }, { label: 'Administration' }, { label: 'System Settings' }]" />
 
     <form class="mx-auto max-w-3xl" @submit.prevent="submit">
-        <Card title="General Settings" icon="cog">
-            <div class="space-y-6">
-                <TextInput id="agency_name" v-model="form.agency_name" label="Agency Name" maxlength="255" placeholder="Printed on all receipts" helper-text="Printed at the top of every official receipt." :error="form.errors.agency_name" />
+        <Card title="All Offices" icon="cog" class="mb-6">
+            <TextInput id="agency_name" v-model="form.agency_name" label="Agency Name" maxlength="255" placeholder="Printed on all receipts" helper-text="Printed at the top of every official receipt." :error="form.errors.agency_name" />
+        </Card>
 
+        <Alert v-if="!office" tone="warning" class="mb-6">The other settings belong to an office. Choose one at the top of the page to see and change them.</Alert>
+        <Card v-if="office" :title="`Settings of ${office.name}`" icon="building" class="mb-6">
+            <div class="space-y-6">
                 <TextInput id="low_or_number_alert" v-model="form.low_or_number_alert" type="number" label="Low OR Number Alert Threshold" required min="1" max="999" step="1" helper-text="When this many OR numbers or fewer remain (the active range plus any recycled numbers), a warning appears on Issue Official Receipt and on the dashboard. A whole number from 1 to 999." :error="form.errors.low_or_number_alert" />
 
                 <div>
@@ -58,7 +67,7 @@ const submit = async () => {
                     </p>
                 </div>
 
-                <TextInput id="lx300_printer" v-model="form.lx300_printer" label="LX-300 Printer Name" maxlength="255" placeholder="e.g. \\localhost\LX300" helper-text="The printer's shared path for direct ESC/P printing, e.g. \\localhost\LX300 when the printer is attached to the server. Share the printer first (Printer properties → Sharing). A port such as LPT1 also works. A plain printer name such as EPSON LX-300+II does not print: it is refused instead of reporting a false success." :error="form.errors.lx300_printer" />
+                <TextInput id="lx300_printer" v-model="form.lx300_printer" label="LX-300 Printer Name" maxlength="255" placeholder="e.g. \\localhost\LX300" helper-text="This office's own printer. Its shared path for direct ESC/P printing, e.g. \\localhost\LX300 when the printer is attached to the server. The URRS server must be able to reach it. Leave it empty if the office prints from the PDF only. Share the printer first (Printer properties → Sharing). A port such as LPT1 also works. A plain printer name such as EPSON LX-300+II does not print: it is refused instead of reporting a false success." :error="form.errors.lx300_printer" />
 
                 <Switch id="or_print_confirm" v-model="form.or_print_confirm" label="OR Pre-Print Confirmation" description="Show the receipt details and the print history before every Print (PDF and LX-300). On unless changed. Off opens the receipt directly; the Printed Before warning and the print history still apply." />
 
@@ -70,9 +79,7 @@ const submit = async () => {
                     <p v-if="form.errors.legacy_cutoff_date" class="mt-1 text-sm text-danger-fg">{{ form.errors.legacy_cutoff_date }}</p>
                 </div>
             </div>
-            <template #footer>
-                <div class="flex justify-end"><Button type="submit" icon="check" :disabled="form.processing">Save settings</Button></div>
-            </template>
         </Card>
+        <div class="flex justify-end"><Button type="submit" icon="check" :disabled="form.processing">{{ office ? 'Save settings' : 'Save agency name' }}</Button></div>
     </form>
 </template>

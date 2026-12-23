@@ -944,6 +944,10 @@ You cannot change your own role or office here. A reassignment dated in the futu
 
 Go to Administration, then System Settings to configure the office name shown in certain reports, the dot-matrix printer name for ESC/P printing, and other office-wide settings.
 
+**Whose settings.** The agency name is one for all offices. Every other setting belongs to one office. Administrators see and change the office chosen at the top of the page, or their own when all offices are shown; the card names it. An office that has not saved its own yet uses the earlier shared values, except the printer and the Legacy Cutoff Date, which start empty.
+
+**LX-300 Printer Name.** The office's own dot-matrix printer, as a shared path such as `\\computer\printer`. The job is sent by the URRS server, so the server must be able to reach that printer. A receipt goes only to the printer of the office that issued it. Leave it empty if the office prints from the PDF.
+
 **Low OR Number Alert Threshold.** A whole number from 1 to 999 (10 unless changed). When that many OR numbers or fewer remain, staff issuing receipts see a warning on Issue Official Receipt, and the dashboard shows it too. A change takes effect immediately. Any other value is refused when you save.
 
 **Low OR Number Alert Frequency (v2.36.0).** How many more receipts must be issued before the Low Official Receipt Number Alert window appears again, while the numbers stay at or below the threshold. A whole number from 1 to 999; **1** unless changed, which shows it after every receipt, as before v2.36.0. The threshold still decides *whether* numbers are low; this decides only *how often* the window appears.
@@ -956,7 +960,7 @@ Go to Administration, then System Settings to configure the office name shown in
 - **A new OR range,** or numbers that stop being low (the threshold lowered, the range extended), starts again: the next time numbers are low, the window appears at once.
 - **Not affected.** The yellow notice on Issue Official Receipt and the dashboard notice always show while numbers are low. **Official Receipt Numbers Used Up** and **No Active OR Number Range** always appear at once, whatever this setting says, and receipts still cannot be numbered beyond the active range.
 
-Only users who can open System Settings can change it, and it applies to everyone. Your ICT administrator must import `csc_or_low_or_alert_acks.sql` once; until then the window appears after every receipt.
+Only users who can open System Settings can change it, and it applies to everyone in that office. Receipts issued by other offices do not count. Your ICT administrator must import `csc_or_low_or_alert_acks.sql` once; until then the window appears after every receipt.
 
 **OR Pre-Print Confirmation (v2.35.0).** A switch, **On** unless changed. It applies to everyone in the office and only users who may open System Settings can change it.
 
@@ -968,6 +972,7 @@ Turning it off does **not** turn off the other safeguards. URRS still reads the 
 **Legacy Cutoff Date (v2.41.0).** The last day this office's legacy OR system issued receipts of its own, before URRS took over. Each office sets its own; for the Regional Office it is 5 May 2026. Check it against the newest `ORDATE` of the office's own receipts in the legacy `orrec.dbf`.
 
 - The **Legacy System Export** (section 9.5) only exports periods that start the day after it, so receipts already in the legacy system are never sent there twice. The page shows the first day an export may start.
+- **All offices together:** the export must start after the latest cutoff date of the offices that have receipts. It does not run while one of them has no date.
 - **Not set:** the export does not run and says so. Leave it empty if the office never used the legacy system.
 - The date must be a real date and cannot be in the future. Changing a saved date asks you to confirm first; **Keep** puts the saved date back. Each change, with the old and new date, is recorded in the audit log.
 - Until v2.40.0 this date was in the program's configuration file, so every office installed from a package received the Regional Office's date. After updating to v2.41.0, set it here; until you do, the export will not run.

@@ -43,7 +43,7 @@ class OrPrintController extends Controller
             'cancelled' => $or->is_cancelled,
             'history' => OrPrints::summary($or),
             // Read on every check, so a change in Settings applies to the very next Print.
-            'confirm_before_print' => OrPrints::confirmBeforePrint(),
+            'confirm_before_print' => OrPrints::confirmBeforePrint($or->office_id),
         ]);
     }
 
@@ -139,7 +139,7 @@ class OrPrintController extends Controller
             return to_route('or.show', $or)->with('error', "This LX-300 print request for OR No. {$or->or_no} is more than 10 minutes old, so it was not sent. Use Print, then LX-300 on the receipt again.");
         }
 
-        $failure = Lx300Printer::send(OrEscp::render($or), $or->or_no);
+        $failure = Lx300Printer::send(OrEscp::render($or), $or->or_no, $or->office_id);
         if ($failure === null) {
             OrPrints::markSent($print);
 
@@ -149,7 +149,7 @@ class OrPrintController extends Controller
         OrPrints::markFailed($print, $failure);
 
         return to_route('or.show', $or)->with('error', $failure === 'printer_setting'
-            ? "Nothing was sent to the LX-300 for OR No. {$or->or_no}. The printer setting must be the printer's shared path, such as \\\\localhost\\LX300 (or a printer port such as LPT1). Ask the administrator to correct it in Settings."
+            ? "Nothing was sent to the LX-300 for OR No. {$or->or_no}. The office that issued it has no usable printer set. The printer setting must be the printer's shared path, such as \\\\localhost\\LX300 (or a printer port such as LPT1). Ask the administrator to correct it in Settings."
             : "OR No. {$or->or_no} could not be sent to the LX-300 (the details are in the system log). Check that the printer is on and shared, and the printer name in Settings.");
     }
 

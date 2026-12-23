@@ -47,6 +47,9 @@ class LegacyExportController extends Controller
     /** The reason a period cannot be exported, or null. */
     private function refusal(string $from, ?string $cutoff): ?string
     {
+        if ($cutoff === null && $without = LegacyCutoff::officesWithout()) {
+            return 'All offices cannot be exported together: no Legacy Cutoff Date is set for '.implode(', ', $without).'. Choose one office at the top of the page, or set the missing dates in System Settings.';
+        }
         if ($cutoff === null) {
             return 'The Legacy Cutoff Date has not been set, so nothing can be exported yet. An administrator sets it in System Settings: the last day the legacy OR system of this office issued receipts of its own.';
         }
@@ -59,7 +62,7 @@ class LegacyExportController extends Controller
 
     public function index(Request $request): Response
     {
-        $cutoff = LegacyCutoff::get();
+        $cutoff = LegacyCutoff::forExport();
         $period = FinancialPeriod::of(date('Y-m-d'));
         $from = (string) $request->query('from', $period['from']);
         $to = (string) $request->query('to', $period['to']);
@@ -91,7 +94,7 @@ class LegacyExportController extends Controller
         if (! $this->valid($from, $to)) {
             return $back('Enter a valid coverage period.');
         }
-        if ($why = $this->refusal($from, LegacyCutoff::get())) {
+        if ($why = $this->refusal($from, LegacyCutoff::forExport())) {
             return $back($why);
         }
         if (! PhpZip::available()) {

@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Models\AuditEntry;
 use App\Support\OfficeScope;
+use App\Support\OfficeSettings;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -10,7 +12,7 @@ use Illuminate\Support\Facades\DB;
  * (OrInventory decides WHETHER they are low). Per user and active range: the first time the
  * user opens the form while low, it appears; "OK, I understand" records the newest audit id
  * (the mark); it appears again once the receipts issued after the mark (audit 'or_create'
- * rows, by anyone) reach the frequency F. F = 1 is after every receipt. The banner and the
+ * rows, by anyone in the office) reach the frequency F. F = 1 is after every receipt. The banner and the
  * dashboard notice are not pop-ups and always show. Counting audit rows means a failed or
  * abandoned issue counts for nothing and two users issuing at once are each counted once.
  */
@@ -42,7 +44,7 @@ final class OrLowAlert
     public static function state(string $username, array $inv): array
     {
         $rangeId = $inv['range_id'] ?? null;
-        $frequency = self::parseFrequency(DB::table('settings')->where('setting_key', 'low_or_alert_frequency')->value('setting_value'));
+        $frequency = self::parseFrequency(OfficeSettings::get('low_or_alert_frequency', OfficeScope::ownerId()));
         $out = ['due' => false, 'mark' => 0, 'range_id' => $rangeId, 'frequency' => $frequency, 'issued_since' => null, 'describe' => self::describe($frequency)];
 
         if ($rangeId === null) {
@@ -58,7 +60,9 @@ final class OrLowAlert
         $out['mark'] = (int) DB::table('audit_log')->max('id');
         $ack = DB::table('or_low_alert_acks')->where('username', $username)->where('range_id', $rangeId)->value('audit_mark');
         if ($ack !== null) {
-            $out['issued_since'] = DB::table('audit_log')->where('id', '>', (int) $ack)->where('event_type', 'or_create')->count();
+            $out['issued_since'] = DB::table('audit_log')->where('id', '>', (int) $ack)->where('event_type', 'or_create')
+                // The office's own; entries made before they named their office still count.
+                ->when(AuditEntry::namesOffice(), fn ($q) => $q->where(fn ($w) => $w->where('office_id', OfficeScope::ownerId())->orWhereNull('office_id')))->count();
         }
         $out['due'] = self::due($ack !== null, $out['issued_since'], $frequency);
 

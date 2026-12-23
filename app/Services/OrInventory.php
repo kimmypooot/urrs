@@ -3,7 +3,7 @@
 namespace App\Services;
 
 use App\Support\OfficeScope;
-use Illuminate\Support\Facades\DB;
+use App\Support\OfficeSettings;
 
 /**
  * How many Official Receipt numbers can still be issued, and whether that is low enough to warn
@@ -115,8 +115,7 @@ final class OrInventory
     /** The current position, read from the database. */
     public static function snapshot(): array
     {
-        $raw = DB::table('settings')->where('setting_key', 'low_or_number_alert')->value('setting_value');
-        $raw = $raw === null ? null : (string) $raw;
+        $raw = OfficeSettings::get('low_or_number_alert', OfficeScope::ownerId());
 
         $range = OfficeScope::own('or_number_ranges')->where('is_active', 1)->orderBy('id')->first(['id', 'range_start', 'range_end', 'current_no', 'is_exhausted']);
         $range = $range ? (array) $range : null;

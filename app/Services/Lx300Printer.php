@@ -2,7 +2,7 @@
 
 namespace App\Services;
 
-use Illuminate\Support\Facades\DB;
+use App\Support\OfficeSettings;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\Process\Process;
 
@@ -34,15 +34,16 @@ final class Lx300Printer
         return (bool) preg_match('/(^|\s)1 file\(s\) copied/i', $output);
     }
 
-    public static function printerSetting(): string
+    /** The office's own printer, or '' when it has none. */
+    public static function printerSetting(?int $office): string
     {
-        return trim((string) (DB::table('settings')->where('setting_key', 'lx300_printer')->value('setting_value') ?: 'LX-300'));
+        return trim((string) OfficeSettings::get('lx300_printer', $office));
     }
 
     /** @return string|null a failure code, or null when the queue accepted the job */
-    public static function send(string $bytes, string $orNo): ?string
+    public static function send(string $bytes, string $orNo, ?int $office): ?string
     {
-        $printer = self::printerSetting();
+        $printer = self::printerSetting($office);
         if (($target = self::target($printer)) === 'invalid') {
             Log::warning('LX-300 print refused: the printer setting is not a shared printer path or a port.');
 
