@@ -4,13 +4,18 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Services\Backup\Backups;
+use App\Services\Backup\RestoreGate;
+use App\Services\Backup\Restores;
 use App\Services\Backup\SqlDump;
 use App\Support\BackupRetention;
 use App\Support\BackupSchedule;
 use DateTimeImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class BackupTest extends TestCase
@@ -40,7 +45,27 @@ class BackupTest extends TestCase
             }
         }
         @rmdir($this->dir);
+        File::deleteDirectory(RestoreGate::dir());
         parent::tearDown();
+    }
+
+    /** Asked for by one administrator and approved by another; what the last of them was answered. */
+    private function restore(string $sql, string $name = 'b.sql', bool $users = false): TestResponse
+    {
+        $me = auth()->user();
+        $res = $this->post('/backup/restore', ['sql_file' => $this->upload($sql, $name), 'confirm_text' => 'RESTORE', 'reason' => 'Test', 'include_users' => $users]);
+        if ($pending = Restores::pending()) {
+            $res = $this->actingAs(User::factory()->administrator()->create())->post('/backup/restore/approve', ['id' => $pending['id'], 'confirm_text' => 'RESTORE']);
+            $this->actingAs($me);
+        }
+
+        return $res;
+    }
+
+    /** A failed restore is put back by making the tables again, which ends the test's transaction: the next test starts fresh. */
+    private function replacesTables(): void
+    {
+        RefreshDatabaseState::$migrated = false;
     }
 
     private function setting(string $k, string $v): void
@@ -133,14 +158,14 @@ class BackupTest extends TestCase
         $before = DB::table('funds')->count();
         $good = "-- x\nINSERT INTO `funds` (`fund_no`, `fund_desc`, `fund_acct`) VALUES ('77', 'RESTORED', 'A');\n".str_repeat('-- pad', 30)."\n";
 
-        $this->post('/backup/restore', ['sql_file' => $this->upload($good), 'confirm_text' => 'nope'])->assertSessionHasErrors('confirm_text');
-        $this->post('/backup/restore', ['sql_file' => $this->upload($good, 'b.txt'), 'confirm_text' => 'RESTORE'])->assertSessionHasErrors('sql_file');
+        $this->post('/backup/restore', ['sql_file' => $this->upload($good), 'reason' => 'Test', 'confirm_text' => 'nope'])->assertSessionHasErrors('confirm_text');
+        $this->post('/backup/restore', ['sql_file' => $this->upload($good, 'b.txt'), 'reason' => 'Test', 'confirm_text' => 'RESTORE'])->assertSessionHasErrors('sql_file');
         $hostile = $good."UPDATE `users` SET role = 'administrator';\n";
-        $this->post('/backup/restore', ['sql_file' => $this->upload($hostile), 'confirm_text' => 'RESTORE'])->assertSessionHas('error', fn ($m) => str_contains($m, 'nothing was changed'));
+        $this->restore($hostile)->assertSessionHas('error', fn ($m) => str_contains($m, 'nothing was changed'));
 
         $this->assertSame($before, DB::table('funds')->count());
 
-        $this->post('/backup/restore', ['sql_file' => $this->upload($good), 'confirm_text' => 'restore'])->assertSessionHas('status', fn ($m) => str_contains($m, '1 statements executed'));
+        $this->restore($good)->assertSessionHas('status', fn ($m) => str_contains($m, '1 statements executed'));
         $this->assertDatabaseHas('funds', ['fund_no' => '77']);
         $this->assertDatabaseHas('audit_log', ['event_type' => 'restore']);
     }
@@ -149,7 +174,7 @@ class BackupTest extends TestCase
     {
         $sql = implode('', array_map(fn ($no) => "INSERT INTO `funds` (`fund_no`, `fund_desc`, `fund_acct`) VALUES ('{$no}', 'RESTORED', 'A');\n", $funds));
 
-        return $this->post('/backup/restore', ['sql_file' => $this->upload($sql.str_repeat('-- pad', 30)."\n"), 'confirm_text' => 'RESTORE']);
+        return $this->restore($sql.str_repeat('-- pad', 30)."\n");
     }
 
     public function test_a_restore_first_makes_a_backup_of_what_it_replaces(): void
@@ -180,7 +205,7 @@ class BackupTest extends TestCase
         $sql = "INSERT INTO `backup_jobs` (`job_uid`, `trigger_type`, `cutoff_date`, `generation_status`) VALUES ('".str_repeat('b', 32)."', 'month_end', '2026-11-30', 'running');\n".str_repeat('-- pad', 30)."\n";
         $name = 'Full-SQL-Backup-as-of-Nov-30-2026-Month-End.sql';
 
-        $this->post('/backup/restore', ['sql_file' => $this->upload($sql, $name), 'confirm_text' => 'RESTORE'])->assertSessionHas('status');
+        $this->restore($sql, $name)->assertSessionHas('status');
 
         $this->assertDatabaseHas('backup_jobs', ['job_uid' => str_repeat('b', 32), 'generation_status' => 'success', 'verification_status' => 'restore_verified', 'filename' => $name, 'sha256' => hash('sha256', $sql)]);
         $this->assertDatabaseHas('backup_jobs', ['job_uid' => str_repeat('a', 32), 'generation_status' => 'pending']);
@@ -188,6 +213,7 @@ class BackupTest extends TestCase
 
     public function test_the_page_keeps_showing_the_last_restore_and_the_way_back(): void
     {
+        $this->replacesTables();
         $last = fn () => $this->get('/backup')->assertOk()->viewData('page')['props']['lastRestore'];
         $this->assertNull($last());
 
@@ -202,12 +228,13 @@ class BackupTest extends TestCase
 
     public function test_a_refused_file_makes_no_backup(): void
     {
-        $this->post('/backup/restore', ['sql_file' => $this->upload("UPDATE `users` SET role = 'administrator';\n".str_repeat('-- pad', 30)."\n"), 'confirm_text' => 'RESTORE'])->assertSessionHas('error');
+        $this->restore("UPDATE `users` SET role = 'administrator';\n".str_repeat('-- pad', 30)."\n")->assertSessionHas('error');
         $this->assertDatabaseCount('backup_jobs', 0);
     }
 
     public function test_a_restore_that_fails_names_the_safety_backup_and_is_on_record(): void
     {
+        $this->replacesTables();
         $res = $this->restoreFunds('77', '77');   // the second is a duplicate
 
         $file = DB::table('backup_jobs')->value('filename');
@@ -227,10 +254,10 @@ class BackupTest extends TestCase
     {
         $sql = "INSERT INTO `users` (`imis_user_id`, `username`, `name`, `role`) VALUES (999001, 'ghost', 'G', 'collecting-officer');\n".str_repeat('-- pad', 30)."\n";
 
-        $this->post('/backup/restore', ['sql_file' => $this->upload($sql), 'confirm_text' => 'RESTORE'])->assertSessionHas('error');
+        $this->restore($sql)->assertSessionHas('error');
         $this->assertDatabaseMissing('users', ['username' => 'ghost']);
 
-        $this->post('/backup/restore', ['sql_file' => $this->upload($sql), 'confirm_text' => 'RESTORE', 'include_users' => true])->assertSessionHas('status');
+        $this->restore($sql, users: true)->assertSessionHas('status');
         $this->assertDatabaseHas('users', ['username' => 'ghost']);
     }
 

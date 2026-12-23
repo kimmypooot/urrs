@@ -144,6 +144,7 @@ class OrIssueOnceTest extends TestCase
     {
         $this->range();
         Schema::partialMock()->shouldReceive('hasColumn')->andReturnUsing(fn ($table, $column) => $column !== 'request_uid');
+        Schema::shouldReceive('hasTable')->andReturnTrue();
 
         $this->issue()->assertSessionHas('status', 'Official Receipt issued successfully.');
 

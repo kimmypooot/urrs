@@ -28,6 +28,8 @@ use App\Http\Controllers\OrDeletionController;
 use App\Http\Controllers\OrPrintController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ReportIndexController;
+use App\Http\Controllers\RestoreController;
+use App\Http\Controllers\RestoredReceiptController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Middleware\SaveToOneOffice;
 use App\Http\Middleware\ShowOneOffice;
@@ -79,7 +81,9 @@ Route::middleware('auth')->group(function () {
         Route::get('/', [BackupController::class, 'index'])->name('index');
         Route::get('/download', [BackupController::class, 'download'])->name('download');
         Route::get('/seed', [BackupController::class, 'seed'])->name('seed');
-        Route::post('/restore', [BackupController::class, 'restore'])->name('restore');
+        Route::post('/restore', [RestoreController::class, 'ask'])->name('restore');
+        Route::post('/restore/approve', [RestoreController::class, 'approve'])->name('restore.approve');
+        Route::delete('/restore', [RestoreController::class, 'withdraw'])->name('restore.withdraw');
         Route::get('/automated', [AutomatedBackupController::class, 'index'])->name('automated');
         Route::put('/automated', [AutomatedBackupController::class, 'save'])->name('automated.save');
         Route::post('/automated/run', [AutomatedBackupController::class, 'run'])->name('automated.run');
@@ -146,6 +150,10 @@ Route::middleware('auth')->group(function () {
         Route::get('/or/{or}/escp', [OrPrintController::class, 'escp'])->name('or.print.escp');
     });
     Route::post('/or/{or}/cancel', [OrController::class, 'cancel'])->whereNumber('or')->middleware('can:or.cancel')->name('or.cancel');
+    Route::middleware(['can:or.issue', 'cache.headers:no_store;private'])->prefix('or/restored')->name('or.restored.')->group(function () {
+        Route::get('/', [RestoredReceiptController::class, 'index'])->name('index');
+        Route::post('/{id}/done', [RestoredReceiptController::class, 'done'])->whereNumber('id')->name('done');
+    });
     Route::middleware(['can:or.delete', 'cache.headers:no_store;private'])->prefix('or/deleted')->name('or.deleted.')->group(function () {
         Route::get('/', [OrDeletionController::class, 'index'])->name('index');
         Route::post('/{id}/approve', [OrDeletionController::class, 'approve'])->whereNumber('id')->name('approve');

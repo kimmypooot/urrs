@@ -54,7 +54,15 @@ final class OrRanges
         $used = self::receiptsWithin($start, $end)->whereRaw('NOT (h.office_id <=> ?)', [OfficeScope::ownerId()])
             ->leftJoin('offices as o', 'o.id', '=', 'h.office_id')->orderByRaw('CAST(h.or_no AS UNSIGNED)')->first(['h.or_no', 'o.office_name']);
 
-        return $used ? "OR number {$used->or_no} is already on a receipt of ".($used->office_name ?? 'another office').'. Each OR number is issued to one office only.' : null;
+        if ($used) {
+            return "OR number {$used->or_no} is already on a receipt of ".($used->office_name ?? 'another office').'. Each OR number is issued to one office only.';
+        }
+
+        // Another office's receipt that a restore lost, and its range with it.
+        $held = ! LostReceipts::ready() ? null : LostReceipts::open()->where('l.kind', LostReceipts::MISSING)->whereRaw('NOT (l.office_id <=> ?)', [OfficeScope::ownerId()])->pluck('l.or_no')
+            ->first(fn ($no) => ctype_digit((string) $no) && OrNumberRange::inRange($no, $start, $end));
+
+        return $held ? "OR number {$held} is held for another office's receipt that a database restore lost. Each OR number is issued to one office only." : null;
     }
 
     /** How many receipts of the range's office have a number that no other range of that office covers. */

@@ -120,6 +120,8 @@ final class OrInventory
         $range = OfficeScope::own('or_number_ranges')->where('is_active', 1)->orderBy('id')->first(['id', 'range_start', 'range_end', 'current_no', 'is_exhausted']);
         $range = $range ? (array) $range : null;
 
+        // Free to nothing but the receipts they are held for.
+        $held = array_map('strval', array_keys(LostReceipts::held(OfficeScope::ownerId())));
         $countable = true;
         $free = null;
         $span = null;
@@ -136,7 +138,8 @@ final class OrInventory
                     $span = [$from, $to];
                     // Any row counts: the unique key on or_no would refuse the number.
                     $used = OfficeScope::own('or_headers')->whereRaw("or_no REGEXP '^[0-9]+$'")->whereRaw('CAST(or_no AS UNSIGNED) BETWEEN ? AND ?', [$from, $to])->count();
-                    $free = max(0, ($to - $from + 1) - $used);
+                    $kept = count(array_filter($held, fn ($no) => ctype_digit($no) && (int) $no >= $from && (int) $no <= $to));
+                    $free = max(0, ($to - $from + 1) - $used - $kept);
                 }
             }
         }
@@ -145,7 +148,7 @@ final class OrInventory
         // receipt, and not inside the free span (counted once, above).
         $recycled = 0;
         if ($range !== null && $countable && ctype_digit((string) $range['range_start'])) {
-            $q = OfficeScope::own('recycled_or_numbers as r')
+            $q = OfficeScope::own('recycled_or_numbers as r')->whereNotIn('r.or_no', $held)
                 ->whereNotExists(fn ($s) => OfficeScope::ownApply($s->selectRaw('1')->from('or_headers as h')->whereColumn('h.or_no', 'r.or_no'), 'h.office_id'))
                 ->whereRaw("r.or_no REGEXP '^[0-9]+$'")->whereRaw('CAST(r.or_no AS UNSIGNED) >= ?', [(int) $range['range_start']]);
             if ((string) ($range['range_end'] ?? '') !== '') {

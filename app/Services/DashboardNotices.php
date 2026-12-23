@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\Permission as P;
 use App\Enums\UserRole;
 use App\Services\Backup\Backups;
+use App\Services\Backup\Restores;
 use App\Support\OfficeScope;
 
 /**
@@ -22,6 +23,7 @@ final class DashboardNotices
     {
         return [
             ...($role->can(P::Backup) ? array_map(fn (array $a) => self::notice($a['level'], $a['title'], $a['message'], '/backup/automated', 'Open Automated Backups'), Backups::dashboardAlerts()) : []),
+            ...self::restores($role),
             ...self::receiptNumbers($role),
             ...self::deletions($role),
             ...($deposits !== null ? self::depositVariance($deposits) : []),
@@ -43,6 +45,21 @@ final class DashboardNotices
         // A threshold that cannot be read turns the low warning off, so say so to whoever can correct it.
         if (! $inventory['threshold_valid'] && $role->can(P::Settings)) {
             $out[] = self::notice('warning', 'Low OR number alert is not working', 'The Low OR Number Alert Threshold is "'.$inventory['threshold_raw'].'", which is not a whole number from 1 to 999. Correct it in System Settings.', '/settings', 'Open System Settings');
+        }
+
+        return $out;
+    }
+
+    /** @return list<array<string,?string>> */
+    private static function restores(UserRole $role): array
+    {
+        $out = [];
+        if ($role->can(P::Backup) && ($p = Restores::pending()) && $p['requested_id'] !== OfficeScope::user()?->id) {
+            $out[] = self::notice('danger', 'A database restore waits for your approval', "Asked for by {$p['requested_by']}: {$p['reason']}. It would replace the records of every office.", '/backup', 'Open Backup & Restore');
+        }
+        if ($role->can(P::OrIssue) && LostReceipts::ready() && ($n = LostReceipts::shown()->selectRaw("SUM(l.kind = 'missing') AS missing, COUNT(*) AS n")->first())->n > 0) {
+            $title = $n->missing > 0 ? $n->missing.' receipt'.((int) $n->missing === 1 ? '' : 's').' to enter again' : $n->n.' receipt'.((int) $n->n === 1 ? '' : 's').' to check';
+            $out[] = self::notice('danger', $title, 'The database was restored from an earlier backup, which undid work done after it. The OR numbers of the lost receipts are held for them.', '/or/restored', 'Open the list');
         }
 
         return $out;

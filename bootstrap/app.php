@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnforceSessionLimits;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\HoldDuringRestore;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -17,6 +18,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // First of all, before the session or anything else reads the database.
+        $middleware->web(prepend: [HoldDuringRestore::class]);
+        $middleware->api(prepend: [HoldDuringRestore::class]);
         $middleware->web(append: [
             EnforceSessionLimits::class,
             HandleInertiaRequests::class,

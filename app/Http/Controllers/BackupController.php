@@ -2,43 +2,93 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\UserRole;
+use App\Exceptions\RestoreRefused;
 use App\Models\AuditEntry;
-use App\Services\Backup\Backups;
+use App\Models\Office;
+use App\Models\User;
+use App\Services\Backup\RestoreGate;
+use App\Services\Backup\Restores;
 use App\Services\Backup\SqlDump;
-use Illuminate\Http\RedirectResponse;
+use App\Support\OfficeScope;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
-/** Backup & Restore: a backup to download now, the seed lists, and restoring from a file. */
+/** Backup & Restore: a backup to download now, the seed lists, and the restore waiting for approval (RestoreController). */
 class BackupController extends Controller
 {
-    public function index(): Response
+    /** Receipts of each kind listed before a restore is approved. All of them are kept. */
+    private const SHOWN = 200;
+
+    public function index(Request $request): Response
     {
         $stats = [];
         foreach (SqlDump::tables() as $t) {
             $stats[] = ['table' => $t, 'rows' => DB::table($t)->count()];
         }
 
-        return Inertia::render('Backup/Index', ['stats' => $stats, 'lastRestore' => $this->lastRestore()]);
+        $pending = Restores::pending();
+        $me = $request->user();
+
+        return Inertia::render('Backup/Index', [
+            'stats' => $stats,
+            // After a restore that was cut off the audit log may not be there, and this page must open.
+            'lastRestore' => rescue($this->lastRestore(...)),
+            'unfinished' => RestoreGate::unfinished(),
+            'pending' => $pending === null ? null : Arr::only($pending, ['id', 'name', 'size', 'include_users', 'reason', 'made_at', 'requested_by', 'requested_name', 'requested_at']) + ['own' => $pending['requested_id'] === $me->id],
+            // Reading the whole file takes a moment, so the page opens first.
+            'impact' => $pending === null ? null : Inertia::defer(fn () => $this->impact()),
+            'otherAdministrators' => User::where('role', UserRole::Administrator)->whereKeyNot($me->id)->exists(),
+        ]);
+    }
+
+    /**
+     * What the waiting restore would undo: the first of each kind, and how many there are.
+     *
+     * @return array<string, mixed>
+     */
+    private function impact(): array
+    {
+        try {
+            $i = Restores::impact();
+        } catch (RestoreRefused $e) {
+            return ['error' => $e->getMessage()];
+        } catch (Throwable $e) {
+            report($e);
+
+            return ['error' => 'What would be lost cannot be shown'.(RestoreGate::unfinished() ? ': the last restore did not finish, so there is nothing whole to compare with.' : '. The cause is in the system log.')];
+        }
+        if ($i === null) {
+            return ['error' => 'That restore is no longer waiting.'];
+        }
+        $offices = OfficeScope::labels() ?? Office::pluck('office_name', 'id')->all();
+        $kinds = collect(['missing', 'changed', 'deleted'])->mapWithKeys(fn ($k) => [$k => [
+            'count' => count($i[$k]),
+            'rows' => array_map(fn ($r) => Arr::only($r, ['or_no', 'or_date', 'payor', 'total']) + ['office' => $offices[$r['office_id'] ?? 0] ?? null], array_slice($i[$k], 0, self::SHOWN)),
+        ]]);
+
+        return $kinds->all() + ['counts' => $i['counts']];
     }
 
     /**
      * How the last restore ended and the backup made before it: the message shown at the end is easy to miss.
      *
-     * @return array{failed: bool, file: string, by: string, at: string, safety_backup: ?string}|null
+     * @return array{failed: bool, put_back: bool, file: string, by: string, at: string, safety_backup: ?string}|null
      */
     private function lastRestore(): ?array
     {
         $entry = DB::table('audit_log')->where('event_type', 'restore')->orderByDesc('id')->first();
 
+        $detail = json_decode((string) $entry?->new_value, true) ?? [];
+
         return $entry === null ? null : [
             'failed' => str_starts_with((string) $entry->notes, 'FAILED'), 'file' => (string) $entry->record_key, 'by' => $entry->username, 'at' => $entry->created_at,
-            'safety_backup' => json_decode((string) $entry->new_value, true)['safety_backup'] ?? null,
+            'safety_backup' => $detail['safety_backup'] ?? null, 'put_back' => $detail['put_back'] ?? false, 'requested_by' => $detail['requested_by'] ?? null, 'reason' => $detail['reason'] ?? null,
         ];
     }
 
@@ -85,137 +135,5 @@ class BackupController extends Controller
             }
             echo $delete."\n".$insert."COMMIT;\nSET FOREIGN_KEY_CHECKS = 1;\n";
         }, 'urrs_seed_'.date('Ymd_His').'.sql', ['Content-Type' => 'text/plain; charset=UTF-8', 'Cache-Control' => 'no-store']);
-    }
-
-    /**
-     * Restore. The whole file is validated first and nothing runs unless every statement passes: MySQL
-     * commits DDL at once, so a transaction around the restore would protect little, and refusing to
-     * start is the only reliable safeguard. User accounts are replaced only when the operator opts in.
-     */
-    public function restore(Request $request): RedirectResponse
-    {
-        $data = $request->validate([
-            'confirm_text' => ['required', 'string'],
-            'sql_file' => ['required', 'file', 'max:262144'],
-            'include_users' => ['boolean'],
-        ], ['sql_file.required' => 'Choose the backup file to restore.']);
-
-        if (strtoupper(trim($data['confirm_text'])) !== 'RESTORE') {
-            return back()->withErrors(['confirm_text' => 'Restore cancelled. You must type RESTORE to confirm.']);
-        }
-        $file = $request->file('sql_file');
-        $name = $file->getClientOriginalName();
-        if (! preg_match('/\.sql(\.gz)?$/i', $name)) {
-            return back()->withErrors(['sql_file' => 'Only .sql or .sql.gz backup files are accepted.']);
-        }
-        $raw = (string) file_get_contents($file->getRealPath());
-        $sql = str_ends_with(strtolower($name), '.gz') ? @gzdecode($raw) : $raw;
-        if ($sql === false || strlen($sql) < 100) {
-            return back()->withErrors(['sql_file' => 'The backup file is empty or unreadable.']);
-        }
-
-        $tables = SqlDump::tables();
-        $includeUsers = (bool) ($data['include_users'] ?? false);
-        $plan = [];
-        $errors = [];
-        $skipped = 0;
-        foreach (SqlDump::statements($sql) as $i => $stmt) {
-            $c = SqlDump::classify($stmt, $tables);
-            if ($c['kind'] === 'reject') {
-                if (count($errors) < 8) {
-                    $errors[] = 'statement '.($i + 1).' — '.$c['reason'];
-                }
-
-                continue;
-            }
-            if ($c['table'] === 'users' && ! $includeUsers) {
-                $skipped++;
-
-                continue;
-            }
-            $plan[] = $stmt;
-        }
-        if ($errors) {
-            Log::warning('Restore refused for '.$name.' — '.implode(' | ', $errors));
-
-            return back()->with('error', 'Restore aborted and nothing was changed. This file contains statements the system will not execute: '.implode('; ', $errors).'.');
-        }
-        if (! $plan) {
-            return back()->with('error', 'Nothing to restore: the file contained no applicable statements.');
-        }
-
-        // What is about to be replaced, users included: the way back if this was the wrong file or it stops halfway.
-        set_time_limit(0);
-        $by = $request->user()->username;
-        $safety = (new Backups)->runManual($by, Backups::now());
-        if ($safety === null || $safety->generation_status !== 'success') {
-            return back()->with('error', 'A backup of the current database is made before every restore, and it could not be made, so nothing was restored. '
-                .($safety === null ? 'Another backup is running. Wait for it to finish and try again.' : $safety->error_summary));
-        }
-
-        $pdo = DB::connection()->getPdo();
-        $done = 0;
-        try {
-            $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
-            foreach ($plan as $stmt) {
-                $pdo->exec($stmt);
-                $done++;
-            }
-            $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
-        } catch (Throwable $e) {
-            $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
-            Log::error('Restore failed after '.$done.' statements: '.$e->getMessage());
-
-            $this->recordRestore($safety, $name, ['statements_executed' => $done, 'safety_backup' => $safety->filename], $by, 'FAILED restore from '.$name);
-
-            return back()->with('error', "Restore failed after {$done} statements. The database may be partly restored, because MySQL cannot roll back CREATE or DROP. The database as it was before is in {$safety->filename}, in the backup folder {$safety->storage_root}: restore that file before continuing.");
-        }
-
-        // A backup is written while its own job is still running, so that is how the restored job list has it.
-        // It has just been restored in full: without this it would be listed later as interrupted.
-        rescue(fn () => DB::table('backup_jobs')->where('generation_status', 'running')->update([
-            'generation_status' => 'success', 'verification_status' => 'restore_verified', 'verification_detail' => 'Restored in full.', 'finished_at' => now(),
-            'filename' => mb_substr($name, 0, 120), 'storage_root' => $safety->storage_root, 'file_size' => $file->getSize(), 'sha256' => hash('sha256', $raw),
-        ]));
-        $this->recordRestore($safety, $name, ['statements_executed' => $done, 'user_rows_skipped' => $skipped, 'included_users' => $includeUsers ? 'yes' : 'no', 'safety_backup' => $safety->filename], $by, 'Restored from '.$name);
-        $msg = "Database restored from {$name}. {$done} statements executed. The database as it was before is kept as {$safety->filename}.";
-        if ($skipped > 0) {
-            $msg .= " {$skipped} user-account statement(s) were skipped because Include user accounts was not selected.";
-        }
-
-        if ($this->behind()) {
-            $msg .= ' This backup is from an older version of URRS: the ICT administrator must run "php artisan migrate" on the server before anyone continues.';
-        }
-
-        return back()->with('status', $msg);
-    }
-
-    /**
-     * Written after the restore, so it survives it. The restored tables do not know the safety
-     * backup, so its record is put back too, and it stays listed and downloadable. Neither may hide
-     * the outcome of the restore: after a failed one these tables may not even be there.
-     */
-    private function recordRestore(object $safety, string $name, array $detail, string $by, string $notes): void
-    {
-        try {
-            if (! DB::table('backup_jobs')->where('job_uid', $safety->job_uid)->exists()) {
-                DB::table('backup_jobs')->insert(array_diff_key((array) $safety, ['id' => 0]));
-            }
-            AuditEntry::record('restore', 'database', mb_substr($name, 0, 100), null, $detail, $by, mb_substr($notes, 0, 255));
-        } catch (Throwable $e) {
-            report($e);
-        }
-    }
-
-    /** Whether the database now lacks changes this version of URRS makes to it. */
-    private function behind(): bool
-    {
-        try {
-            $made = array_map(fn ($file) => basename($file, '.php'), glob(database_path('migrations/*.php')) ?: []);
-
-            return array_diff($made, DB::table('migrations')->pluck('migration')->all()) !== [];
-        } catch (Throwable) {
-            return true;
-        }
     }
 }

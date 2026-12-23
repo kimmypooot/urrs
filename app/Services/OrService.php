@@ -88,6 +88,7 @@ class OrService
 
             $or->items()->delete();
             $or->delete();
+            LostReceipts::release($orNo, $or->office_id);
 
             $pool = DB::table('recycled_or_numbers')->where('office_id', $or->office_id)->where('or_no', $orNo);
             $pool->exists()
@@ -180,6 +181,7 @@ class OrService
             $claim = $manual !== '' ? OrNumbers::claim($manual) : null;
             if ($claim) {
                 $orNo = $claim['or_no'];
+                LostReceipts::guard($orNo, OfficeScope::ownerId(), round(array_sum(array_column($items, 'amount')), 2));
             } else {
                 $orNo = OrNumbers::allocate() ?? throw new OrRefused('No OR number is available: there is no active OR number range, or it is used up. Set one under Maintenance, OR Number Ranges.');
             }

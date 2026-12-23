@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\OrHeader;
+use App\Services\LostReceipts;
 
 /**
  * Arithmetic on OR numbers. They are zero-padded digit strings ("0001",
@@ -76,15 +77,16 @@ final class OrNumberRange
         return strlen($no) > 1 && $no[0] === '0' ? str_pad($next, strlen($no), '0', STR_PAD_LEFT) : $next;
     }
 
-    /** The first number from $from (inclusive) that is on no receipt and not past $end. */
+    /** The first number from $from (inclusive) that is on no receipt, not held for a lost one (LostReceipts) and not past $end. */
     public static function nextFree(string $from, ?string $end): ?string
     {
         $current = $from;
+        $held = LostReceipts::held(OfficeScope::ownerId());
         for ($i = 0; $i < self::MAX_SKIP; $i++) {
             if ($end !== null && $end !== '' && self::cmp($current, $end) > 0) {
                 return null;
             }
-            if (! OrHeader::ofOffice(OfficeScope::ownerId())->where('or_no', $current)->exists()) {
+            if (! isset($held[$current]) && ! OrHeader::ofOffice(OfficeScope::ownerId())->where('or_no', $current)->exists()) {
                 return $current;
             }
             if (($current = self::increment($current)) === null) {

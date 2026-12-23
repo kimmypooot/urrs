@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Log;
  *      the pool and come back only if their own range is activated again;
  *   2. the active range itself, from its counter (never below the range start),
  *      skipping any number already on a receipt.
+ * A number held for a receipt lost in a restore (LostReceipts) is never given out.
  * Every number is within the range. No active range, or nothing left in it,
  * means no number: the caller says so.
  */
@@ -147,6 +148,7 @@ final class OrNumbers
         if ($written !== $typed) {
             throw new OrRefused("OR number {$typed} is not written the way its range writes its numbers. Use {$written}.");
         }
+        LostReceipts::guard($typed, $office);
         DB::table('recycled_or_numbers')->where('office_id', $office)->where('or_no', $typed)->delete();
     }
 
@@ -155,7 +157,8 @@ final class OrNumbers
     {
         $query = OfficeScope::own('recycled_or_numbers')
             ->whereRaw("or_no REGEXP '^[0-9]+$'")
-            ->whereRaw('CAST(or_no AS UNSIGNED) >= CAST(? AS UNSIGNED)', [$range->range_start]);
+            ->whereRaw('CAST(or_no AS UNSIGNED) >= CAST(? AS UNSIGNED)', [$range->range_start])
+            ->whereNotIn('or_no', array_map('strval', array_keys(LostReceipts::held(OfficeScope::ownerId()))));
         if (trim((string) $range->range_end) !== '') {
             $query->whereRaw('CAST(or_no AS UNSIGNED) <= CAST(? AS UNSIGNED)', [$range->range_end]);
         }

@@ -995,7 +995,22 @@ On this page you can:
 
 Files are named for their cutoff date, for example `Full-SQL-Backup-as-of-Nov-20-2026.sql`. Only users with the Backup and Restore permission can see this page.
 
-**Restoring.** The **Restore** form on the Backup and Restore page accepts the backup files URRS makes. A restore replaces the data of **every office**. Before it starts, URRS makes a backup of the database as it is now; if that backup cannot be made, nothing is restored. The page then shows how the last restore ended and names that file, which is also listed under Automated Backups, so a wrong restore can be put right by restoring it. If a restore stops halfway, restore the named file before anyone continues. To put user accounts back as well, switch on **Include user accounts**.
+**Restoring.** A restore replaces the data of **every office**, so it takes two administrators.
+
+1. The first administrator chooses the backup file on the Backup and Restore page, gives a **reason**, types RESTORE and selects **Ask for this restore**. The file is checked in full. Nothing changes yet.
+2. Another administrator opens the same page. It shows who asked and why, when the backup was made, and **what would be lost**: receipts made, changed or deleted after the backup, and how many other records there are now and in the backup.
+3. That administrator types RESTORE and selects **Approve and restore**, or withdraws it. The one who asked cannot approve. A request not approved within a day lapses, and its file is deleted from the server.
+
+While it runs, everyone else sees that URRS is closed for a moment, and nothing they send is saved. The restore waits for saves already under way; if one takes too long, it does not start. URRS first makes a backup of the database as it is; if that backup cannot be made, nothing is restored. The page then names that file, which is also listed under Automated Backups, so a wrong restore can be put right by restoring it. To put user accounts back as well, switch on **Include user accounts** when asking.
+
+**If a restore fails,** URRS puts the database back as it was, by itself. If that is not possible, or the server stops halfway, URRS stays closed: administrators can open Backup and Restore only, and must restore the file it names. If that page does not open either, the ICT administrator must load that file on the server. After a repair on the server, `php artisan restore:unblock` opens URRS again.
+
+**Receipts to Enter Again.** Payors still hold the paper copies of receipts made after the backup. Each office finds its own from the notice on its dashboard:
+
+- **Enter again:** issue the receipt from its paper copy, typing its own OR number, with the same total. The number is held for that receipt: it is not given to any other. The receipt then leaves the list by itself. If its range is missing too, add the range first.
+- **Change again** or **Delete again:** do so, then tick it off.
+
+Deposits, remarks and saved reports made after the backup are counted, not listed, and must be done again.
 
 If the message says the backup is from an older version, the ICT administrator must run `php artisan migrate` on the server before anyone continues.
 
