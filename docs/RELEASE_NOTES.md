@@ -48,6 +48,7 @@ URRS now issues receipts for all the CSC field and satellite offices, and for HR
 - **Changing a receipt that is already reported now gives a warning.** If a saved DCAR, deposit or RAAF counts it, URRS names them before you edit, cancel or delete it, and records it in the Audit Log.
 - **Legacy System Export is separate for each office.** Export History lists only your own office's exports, and only your office can open or download them. Before, any collecting officer could download another office's package.
 - **A receipt is not issued twice when the connection drops.** If no confirmation arrives, URRS says so. Click Issue receipt again on the same form: if the receipt was already saved, URRS opens it instead of making a second one.
+- **OR number ranges are checked more strictly.** A range takes digits only, its end cannot come before its start, and its numbers cannot be on another office's receipts. A range whose numbers are on receipts can no longer be deleted. Two offices adding ranges at the same moment cannot take the same numbers.
 - Offices cannot be deleted once they have receipts or users, and an office's IMIS code cannot be changed once set. The old "installation office" is gone.
 
 ---

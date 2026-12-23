@@ -743,9 +743,13 @@ Go to Maintenance, then Signatories to manage the authorized signatories whose n
 
 ### 9.4 OR Number Ranges
 
-Ranges, recycled numbers and low-number alerts are kept **per office**. You see and activate only your own office's ranges, and two offices may use the same OR number without clashing.
+Ranges, recycled numbers and low-number alerts are kept **per office**. You see and activate only your own office's ranges.
 
 Go to Maintenance, then OR Number Ranges to add and activate receipt booklet number series. Enter the Received Date and whether the booklet was newly received or carried over as a beginning balance. The system automatically skips OR numbers that have already been issued when activating a range.
+
+**What a range must be.** Digits only, as printed on the forms, with an ending number that is not before the starting one. Its numbers must be free: not in a range any office already has, and not on another office's receipt. URRS names the office that has them.
+
+**Deleting a range.** Only a range entered by mistake can be deleted. The active range, and a range whose numbers are on receipts, are kept, so another office cannot register the same numbers. A range entered twice can be deleted when another range of your office covers the same receipts.
 
 **Which number comes next (v2.33.2).** New receipts are numbered only from the **active range**, start and end included:
 1. First, a number freed by a deleted receipt (the recycled pool), oldest first, **if it belongs to the active range**.

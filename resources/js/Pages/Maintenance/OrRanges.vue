@@ -40,7 +40,7 @@ const span = (r) => r.range_start + (r.range_end ? `–${r.range_end}` : ' onwar
 const act = async (r, kind) => {
     const asks = {
         activate: { title: `Activate ${span(r)}?`, text: 'It becomes the only range that issues new numbers, and the current one is switched off.', confirmText: 'Activate', tone: 'primary' },
-        delete: { title: `Delete ${span(r)}?`, text: 'The range record is removed. Receipts already issued keep their numbers.', confirmText: 'Delete', tone: 'danger' },
+        delete: { title: `Delete ${span(r)}?`, text: 'Only a range entered by mistake can be deleted. One whose numbers are on receipts is kept.', confirmText: 'Delete', tone: 'danger' },
     };
     if (kind === 'recompute') return router.post(`/maintenance/or-ranges/${r.id}/recompute`, {}, { preserveScroll: true });
     if (!(await confirm(asks[kind]))) return;
