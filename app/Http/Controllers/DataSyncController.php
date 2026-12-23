@@ -64,6 +64,12 @@ class DataSyncController extends Controller
             'deposits_skipped' => $res['depositsSkipped'], 'remarks_imported' => $res['remarksImported'], 'remarks_skipped' => $res['remarksSkipped'], 'errors' => count($res['errors']),
         ], $request->user()->username);
 
+        // Which receipts came from the file and not from this office's own Issue OR; in parts, because one entry holds only so much.
+        foreach (array_chunk($res['added'], 1000) as $numbers) {
+            AuditEntry::record('import', 'or_headers', null, null, ['file' => $file->getClientOriginalName(), 'or_numbers' => implode(', ', $numbers)], $request->user()->username, 'Receipts added by Data Sync');
+        }
+        unset($res['added']);
+
         return redirect('/sync')->with('result', $res);
     }
 }

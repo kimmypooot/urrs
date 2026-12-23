@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class DataSyncTest extends TestCase
@@ -84,6 +85,98 @@ class DataSyncTest extends TestCase
         $this->post('/sync/import', ['csv_file' => $this->csv($csv)])->assertSessionHas('result', fn ($r) => $r['imported'] === 1 && count($r['errors']) === 2);
         $this->assertDatabaseHas('or_headers', ['or_no' => 'B-2']);
         $this->assertDatabaseMissing('or_headers', ['or_no' => 'B-1']);
+    }
+
+    /** A package of receipts: each is [header values, lines], laid over a good receipt of 5.00. */
+    private function package(array ...$receipts): UploadedFile
+    {
+        $head = ['or_no' => '0001', 'or_date' => '2026-07-01', 'or_date_original' => '2026-07-01', 'payor' => 'Ann', 'fund_no' => '01', 'total' => '5.00', 'trans_type' => '1', 'chk_bank' => '', 'chk_no' => '', 'chk_date' => '', 'col_off' => 'X', 'is_cancelled' => '0', 'cancelled_at' => '', 'created_by' => 'T', 'created_at' => '2026-07-01 08:00:00'];
+        $line = ['or_no' => '0001', 'or_date' => '2026-07-01', 'fund_no' => '01', 'code' => 'AUTH', 'nature' => 'AUTHENTICATION', 'descript' => '', 'amount' => '5.00'];
+        $heads = $lines = '';
+        foreach ($receipts as [$h, $ls]) {
+            $h += $head;
+            $heads .= implode(',', array_map(fn ($k) => $h[$k], array_keys($head)))."\n";
+            foreach ($ls as $l) {
+                $l += ['or_no' => $h['or_no']] + $line;
+                $lines .= implode(',', array_map(fn ($k) => $l[$k], array_keys($line)))."\n";
+            }
+        }
+
+        return $this->csv("##SECTION,or_headers,v1\n".implode(',', array_keys($head))."\n{$heads}##SECTION,or_items,v1\n".implode(',', array_keys($line))."\n{$lines}");
+    }
+
+    public static function badReceipts(): array
+    {
+        return [
+            'future date' => [['or_date' => '2099-01-01'], [['or_date' => '2099-01-01']], 'after today'],
+            'future original date' => [['or_date_original' => '2099-01-01'], [[]], 'after today'],
+            'date that does not exist' => [['or_date' => '2026-02-31'], [['or_date' => '2026-02-31']], 'not a real date'],
+            'date saved by a spreadsheet' => [['or_date' => '7/1/2026'], [['or_date' => '7/1/2026']], 'not a real date'],
+            'bad cancellation time' => [['is_cancelled' => '1', 'cancelled_at' => 'yesterday-ish'], [[]], 'not a real date'],
+            'number with other characters' => [['or_no' => '00 1!'], [[]], 'not a valid OR number'],
+            'number too long' => [['or_no' => '00000000001'], [[]], 'not a valid OR number'],
+            'unknown fund' => [['fund_no' => '77'], [['fund_no' => '77']], 'unknown fund'],
+            'unknown mode of payment' => [['trans_type' => '9'], [[]], 'mode of payment'],
+            'check without its details' => [['trans_type' => '2', 'chk_no' => '1'], [[]], 'Drawee Bank'],
+            'payor too long' => [['payor' => str_repeat('A', 101)], [[]], 'too long'],
+            'text a spreadsheet re-encoded' => [['payor' => "Pe\xF1a"], [[]], 'UTF-8'],
+            'total that is not an amount' => [['total' => 'abc'], [[]], 'not an amount'],
+            'negative line' => [[], [['amount' => '10.00'], ['amount' => '-5.00']], 'not an amount'],
+            'no lines' => [[], [], 'no lines'],
+            'line without a code' => [[], [['code' => '']], 'account code'],
+            'line of another fund' => [[], [['fund_no' => '02']], 'different fund or date'],
+            'lines that do not add up' => [['total' => '1000.00'], [['amount' => '1.00']], 'add up to 1.00'],
+        ];
+    }
+
+    #[DataProvider('badReceipts')]
+    public function test_a_receipt_that_cannot_be_right_is_refused_whole_and_the_rest_still_arrives(array $head, array $lines, string $why): void
+    {
+        $this->post('/sync/import', ['csv_file' => $this->package([$head, $lines], [['or_no' => '0002'], [[]]])])
+            ->assertSessionHas('result', fn ($r) => $r['imported'] === 1 && count($r['errors']) === 1 && str_contains($r['errors'][0], $why));
+
+        $this->assertSame(['0002'], DB::table('or_headers')->pluck('or_no')->all());
+        $this->assertSame(['0002'], DB::table('or_items')->pluck('or_no')->all());
+    }
+
+    public function test_a_number_that_is_twice_in_the_file_is_refused_both_times(): void
+    {
+        $this->post('/sync/import', ['csv_file' => $this->package([['payor' => 'Ann'], [[]]], [['payor' => 'Bob'], [[]]])])
+            ->assertSessionHas('result', fn ($r) => $r['imported'] === 0 && count($r['errors']) === 1 && str_contains($r['errors'][0], 'more than once'));
+        $this->assertDatabaseCount('or_headers', 0);
+    }
+
+    public function test_a_line_without_its_receipt_is_never_added_to_a_receipt_already_here(): void
+    {
+        $this->receipt('0001', '2026-07-01', 5);
+        $csv = "##SECTION,or_items,v1\nor_no,or_date,fund_no,code,nature,amount\n0001,2026-07-01,01,AUTH,AUTHENTICATION,900\n";
+
+        $this->post('/sync/import', ['csv_file' => $this->csv($csv)])->assertSessionHas('result', fn ($r) => count($r['errors']) === 1);
+        $this->assertDatabaseCount('or_items', 1);
+    }
+
+    public function test_a_number_outside_every_range_of_the_office_is_added_and_pointed_out(): void
+    {
+        DB::table('or_number_ranges')->insert(['range_start' => '0001', 'range_end' => '0099', 'current_no' => '0001', 'is_active' => 1, 'created_by' => 'T', 'source' => 'beginning']);
+
+        $this->post('/sync/import', ['csv_file' => $this->package([[], [[]]], [['or_no' => '0500'], [[]]])])
+            ->assertSessionHas('result', fn ($r) => $r['imported'] === 2 && $r['outsideRanges'] === ['0500']);
+    }
+
+    public function test_the_audit_log_names_every_receipt_an_import_added(): void
+    {
+        $this->post('/sync/import', ['csv_file' => $this->package([[], [[]]], [['or_no' => '0002'], [[]]])]);
+
+        $this->assertSame('0001, 0002', json_decode(DB::table('audit_log')->where('event_type', 'import')->orderByDesc('id')->value('new_value'), true)['or_numbers']);
+    }
+
+    public function test_an_impossible_deposit_or_remark_is_reported_and_the_rest_still_arrives(): void
+    {
+        $mode = DB::table('deposit_modes')->value('code');
+        $csv = "##SECTION,collection_deposits,v1\nid,collection_date,fund_no,deposit_date,mode_code,amount,remarks,created_by\n1,2026-02-31,01,2026-03-01,{$mode},5,,T\n2,2026-07-01,01,2026-07-02,{$mode},abc,,T\n3,2026-07-01,01,2026-07-02,{$mode},5,".str_repeat('r', 256).",T\n4,2026-07-01,01,2026-07-02,{$mode},5,,T\n"
+            ."##SECTION,collection_remarks,v1\ncollection_date,fund_no,remarks,created_by\n2026-02-31,01,x,T\n2026-07-01,01,busy,T\n";
+
+        $this->post('/sync/import', ['csv_file' => $this->csv($csv)])->assertSessionHas('result', fn ($r) => $r['depositsImported'] === 1 && $r['remarksImported'] === 1 && count($r['errors']) === 4);
     }
 
     public function test_codes_and_fees_export_and_merge_back_with_the_confirmation_word(): void

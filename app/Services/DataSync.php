@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Enums\PaymentMode;
 use App\Support\OfficeScope;
+use App\Support\OrNumberRange;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -15,6 +17,12 @@ use Throwable;
 final class DataSync
 {
     private const HEADER_COLS = ['or_no', 'or_date', 'or_date_original', 'or_date_modified', 'agency', 'payor', 'fund_no', 'fund_desc', 'total', 'trans_type', 'chk_bank', 'chk_no', 'chk_date', 'mo_no', 'mo_date', 'lddap_no', 'lddap_date', 'eft_source', 'eft_ref_no', 'eft_date', 'col_off', 'is_cancelled', 'cancelled_at', 'cancelled_by', 'cancel_reason', 'created_by', 'created_at'];
+
+    /** Longest value each column of a receipt or its lines can hold. */
+    private const WIDTHS = [
+        'agency' => 40, 'payor' => 100, 'fund_desc' => 75, 'chk_bank' => 10, 'chk_no' => 15, 'mo_no' => 15, 'lddap_no' => 30, 'eft_source' => 50, 'eft_ref_no' => 50,
+        'col_off' => 100, 'cancelled_by' => 64, 'cancel_reason' => 255, 'created_by' => 64, 'code' => 20, 'nature' => 75, 'descript' => 120,
+    ];
 
     public static function csvSafe(string $v): string
     {
@@ -33,7 +41,12 @@ final class DataSync
 
     public static function validDate(?string $d): string
     {
-        return preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $d) ? (string) $d : '';
+        return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', (string) $d, $m) && checkdate((int) $m[2], (int) $m[3], (int) $m[1]) ? (string) $d : '';
+    }
+
+    private static function validTime(string $t): bool
+    {
+        return self::validDate(substr($t, 0, 10)) !== '' && preg_match('/^.{10}([ T]([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?)?$/D', $t) === 1;
     }
 
     /** Receipts in the range, or null when there are none. */
@@ -132,21 +145,23 @@ final class DataSync
         }
     }
 
-    /** Imports a package. Everything is added in one transaction: all of it or nothing. */
+    /** Imports a package. What passes the checks is added in one transaction: all of it or nothing. */
     public function import($handle): array
     {
-        $res = ['imported' => 0, 'skipped' => 0, 'skippedList' => [], 'depositsImported' => 0, 'depositsSkipped' => 0, 'remarksImported' => 0, 'remarksSkipped' => 0, 'errors' => []];
+        $res = ['imported' => 0, 'skipped' => 0, 'skippedList' => [], 'depositsImported' => 0, 'depositsSkipped' => 0, 'remarksImported' => 0, 'remarksSkipped' => 0, 'errors' => [], 'added' => [], 'outsideRanges' => []];
         $funds = array_flip(DB::table('funds')->pluck('fund_no')->all());
         $modes = array_flip(DB::table('deposit_modes')->pluck('code')->all());
-        $buffer = [];
+        $headers = $lines = [];
         $depMap = [];
 
-        DB::transaction(function () use ($handle, &$res, $funds, $modes, &$buffer, &$depMap) {
+        DB::transaction(function () use ($handle, &$res, $funds, $modes, &$headers, &$lines, &$depMap) {
             foreach (self::rows($handle) as [$section, $line, $r]) {
                 if ($section === 'or_headers') {
-                    $this->header($r, $line, $res, $buffer);
+                    $headers[] = [$line, $r];
                 } elseif ($section === 'or_items') {
-                    $this->item($r, $line, $res, $buffer);
+                    if (($r['or_no'] ?? '') !== '') {
+                        $lines[$r['or_no']][] = [$line, $r];
+                    }
                 } elseif ($section === 'collection_deposits' && $modes) {
                     $this->deposit($r, $line, $res, $funds, $modes, $depMap);
                 } elseif ($section === 'deposit_metadata' && $modes) {
@@ -158,6 +173,8 @@ final class DataSync
                     $this->remark($r, $line, $res, $funds);
                 }
             }
+            // Every header comes before every line, so a receipt can only be judged at the end of the file.
+            $this->receipts($headers, $lines, $res, $funds);
         });
 
         // The active range may now have receipts inside it.
@@ -171,54 +188,146 @@ final class DataSync
         return $res;
     }
 
-    private function header(array $r, int $line, array &$res, array &$buffer): void
+    /**
+     * Adds the receipts of a package, each with its lines or not at all. A receipt that cannot be
+     * right is refused and reported; the others still arrive.
+     *
+     * @param  array<int, array{0: int, 1: array<string, string>}>  $headers  line number and values
+     * @param  array<int|string, array<int, array{0: int, 1: array<string, string>}>>  $lines  by OR number
+     */
+    private function receipts(array $headers, array $lines, array &$res, array $funds): void
     {
-        $no = $r['or_no'] ?? '';
-        if ($no === '') {
-            return;
-        }
-        if (OfficeScope::table('or_headers')->where('or_no', $no)->where('is_deleted', 0)->exists()) {
-            $res['skipped']++;
-            $res['skippedList'][] = $no;
-            $buffer[$no] = 'skip';
+        $times = array_count_values(array_map(fn ($h) => $h[1]['or_no'] ?? '', $headers));
+        $ranges = OfficeScope::table('or_number_ranges')->get(['range_start', 'range_end']);
+        $told = [];
 
-            return;
-        }
-        $missing = array_filter(['or_date', 'payor', 'fund_no', 'total', 'trans_type', 'col_off', 'created_by'], fn ($f) => ($r[$f] ?? '') === '');
-        if ($missing) {
-            $res['errors'][] = "Line {$line}: OR {$no} missing required field(s) '".implode("', '", $missing)."' — skipped.";
-            $buffer[$no] = 'skip';
+        foreach ($headers as [$line, $r]) {
+            $no = $r['or_no'] ?? '';
+            if ($no === '' || isset($told[$no])) {
+                continue;
+            }
+            $its = array_column($lines[$no] ?? [], 1);
+            if (OfficeScope::table('or_headers')->where('or_no', $no)->exists()) {
+                $told[$no] = true;
+                $res['skipped']++;
+                $res['skippedList'][] = $no;
 
-            return;
+                continue;
+            }
+            $why = $times[$no] > 1 ? 'is in the file more than once' : $this->refusal($r, $its, $funds);
+            if ($why !== null) {
+                $told[$no] = true;
+                $res['errors'][] = mb_scrub("Line {$line}: OR ".mb_strimwidth($no, 0, 20, '…')." {$why} — skipped.");
+
+                continue;
+            }
+
+            $this->add($r, $its);
+            $res['imported']++;
+            $res['added'][] = $no;
+            if (! ctype_digit($no) || ! $ranges->contains(fn ($range) => OrNumberRange::inRange($no, $range->range_start, $range->range_end))) {
+                $res['outsideRanges'][] = $no;
+            }
         }
-        $null = fn ($k) => ($r[$k] ?? '') !== '' ? $r[$k] : null;
-        $buffer[$no] = OfficeScope::table('or_headers')->insertGetId([
-            'or_no' => $no, 'office_id' => OfficeScope::ownerId(), 'or_date' => $r['or_date'], 'or_date_original' => ($r['or_date_original'] ?? '') ?: $r['or_date'], 'or_date_modified' => (int) ($r['or_date_modified'] ?? 0),
-            'agency' => ($r['agency'] ?? '') ?: 'CIVIL SERVICE COMMISSION', 'payor' => $r['payor'], 'fund_no' => $r['fund_no'], 'fund_desc' => $r['fund_desc'] ?? '', 'total' => (float) $r['total'], 'trans_type' => (int) $r['trans_type'],
-            'chk_bank' => $null('chk_bank'), 'chk_no' => $null('chk_no'), 'chk_date' => $null('chk_date'), 'mo_no' => $null('mo_no'), 'mo_date' => $null('mo_date'),
-            'lddap_no' => $null('lddap_no'), 'lddap_date' => $null('lddap_date'), 'eft_source' => $null('eft_source'), 'eft_ref_no' => $null('eft_ref_no'), 'eft_date' => $null('eft_date'),
-            'col_off' => $r['col_off'], 'is_cancelled' => (int) ($r['is_cancelled'] ?? 0), 'cancelled_at' => $null('cancelled_at'), 'cancelled_by' => $null('cancelled_by'), 'cancel_reason' => $null('cancel_reason'),
-            'created_by' => $r['created_by'], 'created_at' => ($r['created_at'] ?? '') ?: now(),
-        ]);
-        $res['imported']++;
+
+        // Never added to a receipt that is already here: an import changes nothing.
+        foreach (array_diff_key($lines, $times) as $no => $orphans) {
+            foreach ($orphans as [$line]) {
+                $res['errors'][] = mb_scrub("Line {$line}: item for OR ".mb_strimwidth((string) $no, 0, 20, '…').' has no matching header — skipped.');
+            }
+        }
     }
 
-    private function item(array $r, int $line, array &$res, array &$buffer): void
+    /**
+     * Why a receipt cannot be added, or null when it can: the rules of Issue OR, and whatever the
+     * database would refuse, because that would undo the whole import.
+     */
+    private function refusal(array $r, array $lines, array $funds): ?string
     {
-        $no = $r['or_no'] ?? '';
-        if ($no === '' || ($buffer[$no] ?? null) === 'skip') {
-            return;
+        $all = [$r, ...$lines];
+        if (! mb_check_encoding($all, 'UTF-8')) {
+            return 'has letters that are not in UTF-8 (the file may have been saved by a spreadsheet program)';
         }
-        $id = $buffer[$no] ?? OfficeScope::table('or_headers')->where('or_no', $no)->where('is_deleted', 0)->value('id');
-        if (! $id) {
-            $res['errors'][] = "Line {$line}: item for OR {$no} has no matching header — skipped.";
+        if (! preg_match('/^[A-Za-z0-9-]{0,9}\d$/D', $r['or_no'])) {
+            return 'is not a valid OR number';
+        }
+        if ($missing = array_filter(['or_date', 'payor', 'fund_no', 'total', 'trans_type', 'col_off', 'created_by'], fn ($f) => ($r[$f] ?? '') === '')) {
+            return "is missing required field(s) '".implode("', '", $missing)."'";
+        }
+        foreach (['or_date', 'or_date_original', 'chk_date', 'mo_date', 'lddap_date', 'eft_date', 'cancelled_at', 'created_at'] as $f) {
+            $value = $r[$f] ?? '';
+            if ($value !== '' && ! (in_array($f, ['cancelled_at', 'created_at'], true) ? self::validTime($value) : self::validDate($value))) {
+                return "has a {$f} that is not a real date (YYYY-MM-DD)";
+            }
+        }
+        if (max($r['or_date'], $r['or_date_original'] ?? '') > now()->toDateString()) {
+            return 'has a date after today';
+        }
+        if (! isset($funds[$r['fund_no']])) {
+            return 'has an unknown fund';
+        }
+        if (! ctype_digit($r['trans_type']) || ! PaymentMode::tryFrom((int) $r['trans_type'])) {
+            return 'has an unknown mode of payment';
+        }
+        foreach (OrService::PAYMENT_DETAILS[(int) $r['trans_type']] ?? [] as $f => $label) {
+            if (($r[$f] ?? '') === '') {
+                return "has no {$label}";
+            }
+        }
+        foreach ($all as $row) {
+            foreach (self::WIDTHS as $f => $width) {
+                if (mb_strlen($row[$f] ?? '') > $width) {
+                    return "has a {$f} that is too long (at most {$width} characters)";
+                }
+            }
+        }
 
-            return;
+        return $this->linesRefusal($r, $lines);
+    }
+
+    private function linesRefusal(array $r, array $lines): ?string
+    {
+        if (! $lines) {
+            return 'has no lines';
         }
-        OfficeScope::table('or_items')->insert([
-            'header_id' => $id, 'office_id' => OfficeScope::ownerId(), 'or_no' => $no, 'or_date' => $r['or_date'], 'fund_no' => $r['fund_no'], 'fund_desc' => $r['fund_desc'] ?? '', 'code' => $r['code'], 'nature' => $r['nature'],
-            'descript' => ($r['descript'] ?? '') ?: null, 'amount' => (float) $r['amount'], 'origin' => ($r['origin'] ?? 'user') === 'system' ? 'system' : 'user',
+        // A cancelled receipt may be for nothing; any other is for an amount.
+        $isAmount = fn ($v) => preg_match('/^\d{1,13}(\.\d{1,2})?$/D', $v) && ((float) $v > 0 || ! empty($r['is_cancelled']));
+        $sum = 0;
+        foreach ($lines as $l) {
+            if (($l['code'] ?? '') === '' || ($l['nature'] ?? '') === '') {
+                return 'has a line without an account code or nature';
+            }
+            if (($l['fund_no'] ?? '') !== $r['fund_no'] || ($l['or_date'] ?? '') !== $r['or_date']) {
+                return 'has a line of a different fund or date';
+            }
+            if (! $isAmount($l['amount'] ?? '')) {
+                return 'has a line whose amount is not an amount';
+            }
+            $sum += (int) round((float) $l['amount'] * 100);
+        }
+        if (! $isAmount($r['total'])) {
+            return 'has a total that is not an amount';
+        }
+
+        return $sum === (int) round((float) $r['total'] * 100) ? null
+            : 'has a total of '.number_format((float) $r['total'], 2).', but its lines add up to '.number_format($sum / 100, 2);
+    }
+
+    private function add(array $r, array $lines): void
+    {
+        $null = fn ($k) => ($r[$k] ?? '') !== '' ? $r[$k] : null;
+        $id = OfficeScope::table('or_headers')->insertGetId([
+            'or_no' => $r['or_no'], 'office_id' => OfficeScope::ownerId(), 'or_date' => $r['or_date'], 'or_date_original' => ($r['or_date_original'] ?? '') ?: $r['or_date'], 'or_date_modified' => empty($r['or_date_modified']) ? 0 : 1,
+            'agency' => ($r['agency'] ?? '') ?: 'CIVIL SERVICE COMMISSION', 'payor' => $r['payor'], 'fund_no' => $r['fund_no'], 'fund_desc' => $r['fund_desc'] ?? '', 'total' => $r['total'], 'trans_type' => (int) $r['trans_type'],
+            'chk_bank' => $null('chk_bank'), 'chk_no' => $null('chk_no'), 'chk_date' => $null('chk_date'), 'mo_no' => $null('mo_no'), 'mo_date' => $null('mo_date'),
+            'lddap_no' => $null('lddap_no'), 'lddap_date' => $null('lddap_date'), 'eft_source' => $null('eft_source'), 'eft_ref_no' => $null('eft_ref_no'), 'eft_date' => $null('eft_date'),
+            'col_off' => $r['col_off'], 'is_cancelled' => empty($r['is_cancelled']) ? 0 : 1, 'cancelled_at' => $null('cancelled_at'), 'cancelled_by' => $null('cancelled_by'), 'cancel_reason' => $null('cancel_reason'),
+            'created_by' => $r['created_by'], 'created_at' => ($r['created_at'] ?? '') ?: now(),
         ]);
+        OfficeScope::table('or_items')->insert(array_map(fn ($l) => [
+            'header_id' => $id, 'office_id' => OfficeScope::ownerId(), 'or_no' => $r['or_no'], 'or_date' => $l['or_date'], 'fund_no' => $l['fund_no'], 'fund_desc' => $l['fund_desc'] ?? '', 'code' => $l['code'], 'nature' => $l['nature'],
+            'descript' => ($l['descript'] ?? '') ?: null, 'amount' => $l['amount'], 'origin' => ($l['origin'] ?? 'user') === 'system' ? 'system' : 'user',
+        ], $lines));
     }
 
     private function deposit(array $r, int $line, array &$res, array $funds, array $modes, array &$depMap): void
@@ -228,13 +337,18 @@ final class DataSync
         [$cd, $fund, $dd, $mode, $amt] = [$r['collection_date'] ?? '', $r['fund_no'] ?? '', $r['deposit_date'] ?? '', $r['mode_code'] ?? '', $r['amount'] ?? ''];
         $why = match (true) {
             ! $cd || ! $fund || ! $dd || ! $mode || $amt === '' => 'missing required field(s)',
+            ! mb_check_encoding($r, 'UTF-8') => 'has letters that are not in UTF-8',
             ! self::validDate($cd) || ! self::validDate($dd) => 'has invalid date format',
+            preg_match('/^-?\d{1,10}(\.\d{1,2})?$/D', $amt) !== 1 => 'has an amount that is not an amount',
+            mb_strlen(self::csvUnsafe($r['remarks'] ?? '')) > 255 => 'has remarks longer than 255 characters',
+            mb_strlen($r['created_by'] ?? '') > 64 => 'has a created_by longer than 64 characters',
+            ($r['created_at'] ?? '') !== '' && ! self::validTime($r['created_at']) => 'has an invalid created_at',
             ! isset($funds[$fund]) => "references unknown fund '{$fund}'",
             ! isset($modes[$mode]) => "references unknown mode '{$mode}'",
             default => null,
         };
         if ($why) {
-            $res['errors'][] = "Line {$line}: deposit (source id={$src}) {$why} — skipped.";
+            $res['errors'][] = mb_scrub("Line {$line}: deposit (source id={$src}) {$why} — skipped.");
 
             return;
         }
@@ -256,6 +370,11 @@ final class DataSync
         $fund = $r['fund_no'] ?? '';
         $text = trim(preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', str_replace(["\r\n", "\r"], "\n", self::csvUnsafe($r['remarks'] ?? ''))) ?? '');
         if ($text === '') {
+            return;
+        }
+        if (! mb_check_encoding($r, 'UTF-8') || mb_strlen($r['created_by'] ?? '') > 64 || (($r['created_at'] ?? '') !== '' && ! self::validTime($r['created_at']))) {
+            $res['errors'][] = "Line {$line}: remark has letters that are not in UTF-8, or an invalid created_by or created_at — skipped.";
+
             return;
         }
         if (! self::validDate($date) || ! isset($funds[$fund])) {

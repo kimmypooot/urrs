@@ -36,7 +36,8 @@ const n = (v) => Number(v ?? 0).toLocaleString('en-PH');
             <li>{{ n(result.remarksImported) }} remarks added; {{ n(result.remarksSkipped) }} already here.</li>
         </ul>
         <details v-if="result.skippedList.length" class="mt-2 text-xs"><summary class="cursor-pointer">Receipts that were already here</summary><p class="font-mono">{{ result.skippedList.join(', ') }}</p></details>
-        <div v-if="result.errors.length" class="mt-2 text-sm"><p class="font-medium">{{ result.errors.length }} row(s) were skipped:</p><ul class="list-disc pl-5"><li v-for="e in result.errors.slice(0, 50)" :key="e">{{ e }}</li></ul></div>
+        <details v-if="result.outsideRanges.length" class="mt-2 text-xs"><summary class="cursor-pointer">{{ n(result.outsideRanges.length) }} added receipt(s) have a number outside this office's OR number ranges. Check that the file is for this office.</summary><p class="font-mono">{{ result.outsideRanges.join(', ') }}</p></details>
+        <div v-if="result.errors.length" class="mt-2 text-sm"><p class="font-medium">{{ n(result.errors.length) }} item(s) could not be added<template v-if="result.errors.length > 50"> (the first 50 are shown)</template>:</p><ul class="list-disc pl-5"><li v-for="e in result.errors.slice(0, 50)" :key="e">{{ e }}</li></ul></div>
     </Alert>
 
     <div class="grid gap-6 lg:grid-cols-2">
@@ -54,7 +55,7 @@ const n = (v) => Number(v ?? 0).toLocaleString('en-PH');
                 <FormGroup id="csv_file" label="CSV file" :error="imp.errors.csv_file"><FileInput id="csv_file" v-model="imp.csv_file" accept=".csv" :invalid="Boolean(imp.errors.csv_file)" /></FormGroup>
                 <Button type="submit" icon="upload" :disabled="imp.processing || !imp.csv_file || mustChoose">{{ imp.processing ? 'Importing…' : 'Import' }}</Button>
             </form>
-            <p class="mt-2 text-xs text-text-muted">It only adds: an OR number or deposit already here is skipped, never changed. All of it is added or none of it. Make a backup first if the file is large.</p>
+            <p class="mt-2 text-xs text-text-muted">It only adds: an OR number or deposit already here is skipped, never changed. A receipt that cannot be right (a date after today, lines that do not add up to its total) is refused and listed. Make a backup first if the file is large.</p>
         </Card>
     </div>
 </template>

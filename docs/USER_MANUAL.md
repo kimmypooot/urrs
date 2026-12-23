@@ -975,6 +975,15 @@ Keep at least one copy away from the server computer, on Google Drive or an exte
 
 Go to Import & Export, then Transfer Codes, Fees & Users to transfer account codes, preset fees, and user records between URRS installations. This module is useful when setting up a new Field Office installation with the same account codes as an existing office.
 
+**Data Sync.** Import & Export, then Data Sync, takes receipts, deposits and remarks to another office as a CSV file, or adds another office's. An import only adds: a receipt that is already here is never changed. Each receipt is checked first, and one that cannot be right is refused and listed with the reason, while the rest are still added. A receipt is refused when:
+
+- its OR number is not valid, or is in the file more than once;
+- a date does not exist or is after today;
+- its fund or mode of payment is unknown, or a payment detail (such as the check number) is missing;
+- it has no lines, or its lines do not add up to its total.
+
+Correct it at the office it came from, export again and import the new file; what was already added is skipped. Do not open and save the file in Excel, because that changes the dates. Receipts whose number is outside this office's OR number ranges are added, but listed so you can check that the file is for this office. The Audit Log names every receipt an import added.
+
 ### 10.6 Legacy System Export
 
 From v2.42.0 this module is under Import & Export. See §9.5.

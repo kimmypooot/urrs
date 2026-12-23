@@ -21,6 +21,14 @@ use Illuminate\Support\Facades\DB;
  */
 class OrService
 {
+    /** The details each mode of payment needs, by trans_type. */
+    public const PAYMENT_DETAILS = [
+        2 => ['chk_bank' => 'Drawee Bank', 'chk_no' => 'Check Number', 'chk_date' => 'Check Date'],
+        3 => ['mo_no' => 'MO Number', 'mo_date' => 'MO Date'],
+        4 => ['lddap_no' => 'LDDAP Number', 'lddap_date' => 'LDDAP Date'],
+        5 => ['eft_source' => 'EFT Source', 'eft_ref_no' => 'EFT Reference Number', 'eft_date' => 'EFT Date'],
+    ];
+
     /** What the audit trail keeps of an edited or deleted receipt, and what each part is called there. */
     private const RECORDED = [
         'or_no' => 'OR number', 'or_date' => 'date', 'fund_no' => 'fund', 'payor' => 'payor', 'col_off' => 'collecting officer',
@@ -348,12 +356,7 @@ class OrService
     /** Each payment mode keeps only its own detail fields; every other is cleared so a change of mode leaves nothing stale. */
     private function paymentDetails(int $mode, array $in): array
     {
-        $fields = [
-            2 => ['chk_bank' => 'Drawee Bank', 'chk_no' => 'Check Number', 'chk_date' => 'Check Date'],
-            3 => ['mo_no' => 'MO Number', 'mo_date' => 'MO Date'],
-            4 => ['lddap_no' => 'LDDAP Number', 'lddap_date' => 'LDDAP Date'],
-            5 => ['eft_source' => 'EFT Source', 'eft_ref_no' => 'EFT Reference Number', 'eft_date' => 'EFT Date'],
-        ];
+        $fields = self::PAYMENT_DETAILS;
         $kinds = [2 => 'check', 3 => 'money order', 4 => 'LDDAP', 5 => 'EFT'];
 
         $out = array_fill_keys(array_merge(...array_map('array_keys', $fields)), null);
