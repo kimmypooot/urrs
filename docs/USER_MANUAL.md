@@ -866,7 +866,7 @@ Permissions within each group are assigned independently. Grant only the permiss
 |------|----------------|
 | **Collecting Officer** | Issues, edits and cancels receipts for **their own office only**; runs every monthly report (including Collections & Deposits, Fund Remittance, RAAF and the Cash Book); records deposits; keeps the office's OR number ranges, since they know which booklets are on hand, and keeps the office's signatories (including who is bonded). Someone with no office cannot issue. |
 | **Alternate Cashier** | A colleague designated to issue receipts for their own office while the collecting officer is away. Same access as a Collecting Officer, but cannot be named as the collecting officer on a receipt: the name must be a bonded signatory (section 9.3). The receipt and the Audit Log still record who actually issued it. Remove the role in IMIS (or on the Collecting Officers page) when the officer returns. |
-| **Regional Viewer** | Reads the receipts and reports of **every office**, and can narrow by office. Cannot issue or change anything. |
+| **Regional Viewer** | Reads the receipts and reports of **every office**, and can narrow by office. Cannot issue or change anything, including the DCAR count and the RAAF details. |
 | **Administrator** | The developer or focal person. Not tied to an office: sees every office, manages offices, officers, funds, codes and fees. Office checks (such as "Not in URRS") are never shown for administrators. |
 
 Change a role or an office in **Collecting Officers** (section 10.2a), not here.
@@ -876,6 +876,8 @@ Change a role or an office in **Collecting Officers** (section 10.2a), not here.
 Go to Administration, then Office Management. Each office that **issues receipts** is listed here: the CSC field offices and satellite offices, plus the regional support units that have their own cashier (**HRD, MSD and ESD**). Other divisions (ORD, PSED, PALD, LSD) have no cashier and are not listed.
 
 Every office is its own island for receipts: its OR numbers, ranges, signatories, deposits, remarks and reports are separate. An office does not see another office's receipts; only Administrators and Regional Viewers see all of them.
+
+**Saving as an administrator.** A DCAR, RAAF details, a deposit, a remark or a Data Sync import is saved for one office. Choose that office at the top of the page first; the page then says which office you are saving for. While all offices are shown, nothing is saved. The Audit Log names the office when it is not your own.
 
 | Setting | What it does |
 |---------|--------------|

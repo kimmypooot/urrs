@@ -18,8 +18,12 @@ import PageHeader from '@cscro8/ui/Components/UI/PageHeader.vue';
 import { confirm } from '@cscro8/ui/Composables/useDialog';
 import FormModal from '@/Components/Admin/FormModal.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import SaveOfficeNotice from '@/Components/SaveOfficeNotice.vue';
+import { useSaveOffice } from '@/Composables/useSaveOffice';
 
 defineOptions({ layout: AppLayout });
+
+const { withOffice } = useSaveOffice();
 
 /** Collections & Deposits: what each fund collected per day against what was deposited, and the day's remark. */
 const props = defineProps({
@@ -61,7 +65,7 @@ const openDeposit = (fund, row, d = null) => {
 const saveDeposit = () => {
     const opts = { preserveScroll: true, onSuccess: () => (dep.value = null) };
     // Only the details the chosen mode needs are sent.
-    depForm.transform((d) => ({ ...d, meta: Object.fromEntries(modeFields.value.map((f) => [f.key, d.meta[f.key] ?? ''])) }));
+    depForm.transform((d) => withOffice({ ...d, meta: Object.fromEntries(modeFields.value.map((f) => [f.key, d.meta[f.key] ?? ''])) }));
     dep.value.id ? depForm.put(`/deposits/${dep.value.id}`, opts) : depForm.post('/deposits', opts);
 };
 const removeDeposit = async (d) => {
@@ -80,7 +84,7 @@ const openRemark = (fundNo, date, text = '') => {
 };
 const saveRemark = (clear = false) => {
     remForm.clear = clear;
-    remForm.post('/deposits/remarks', { preserveScroll: true, onSuccess: () => (rem.value = null) });
+    remForm.transform(withOffice).post('/deposits/remarks', { preserveScroll: true, onSuccess: () => (rem.value = null) });
 };
 </script>
 
@@ -96,6 +100,7 @@ const saveRemark = (clear = false) => {
     </PageHeader>
 
     <SignedBy />
+    <SaveOfficeNotice />
 
     <Card class="mb-4">
         <form class="grid items-end gap-3 md:grid-cols-[1fr_1fr_2fr_auto]" @submit.prevent="apply">

@@ -7,8 +7,12 @@ import Button from '@cscro8/ui/Components/UI/Button.vue';
 import Card from '@cscro8/ui/Components/UI/Card.vue';
 import PageHeader from '@cscro8/ui/Components/UI/PageHeader.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import SaveOfficeNotice from '@/Components/SaveOfficeNotice.vue';
+import { useSaveOffice } from '@/Composables/useSaveOffice';
 
 defineOptions({ layout: AppLayout });
+
+const { mustChoose, withOffice } = useSaveOffice();
 
 /** Data Sync: receipts, deposits and remarks to and from another office, as a CSV. */
 defineProps({ result: { type: Object, default: null } });
@@ -16,7 +20,7 @@ defineProps({ result: { type: Object, default: null } });
 const range = useForm({ date_from: '', date_to: '' });
 const exportUrl = () => `/sync/export?${new URLSearchParams(Object.entries(range.data()).filter(([, v]) => v)).toString()}`;
 const imp = useForm({ csv_file: null });
-const upload = () => imp.post('/sync/import', { forceFormData: true, onSuccess: () => imp.reset() });
+const upload = () => imp.transform(withOffice).post('/sync/import', { forceFormData: true, onSuccess: () => imp.reset() });
 const n = (v) => Number(v ?? 0).toLocaleString('en-PH');
 </script>
 
@@ -45,9 +49,10 @@ const n = (v) => Number(v ?? 0).toLocaleString('en-PH');
             <p class="mt-2 text-xs text-text-muted">Leave the dates empty to export everything. Cancelled receipts are included; deleted ones are not.</p>
         </Card>
         <Card title="Import" description="Add the receipts, deposits and remarks in another office's file.">
+            <SaveOfficeNotice />
             <form class="space-y-3" @submit.prevent="upload">
                 <FormGroup id="csv_file" label="CSV file" :error="imp.errors.csv_file"><FileInput id="csv_file" v-model="imp.csv_file" accept=".csv" :invalid="Boolean(imp.errors.csv_file)" /></FormGroup>
-                <Button type="submit" icon="upload" :disabled="imp.processing || !imp.csv_file">{{ imp.processing ? 'Importing…' : 'Import' }}</Button>
+                <Button type="submit" icon="upload" :disabled="imp.processing || !imp.csv_file || mustChoose">{{ imp.processing ? 'Importing…' : 'Import' }}</Button>
             </form>
             <p class="mt-2 text-xs text-text-muted">It only adds: an OR number or deposit already here is skipped, never changed. All of it is added or none of it. Make a backup first if the file is large.</p>
         </Card>

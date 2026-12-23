@@ -22,6 +22,7 @@ enum Permission: string
     case ReportRaaf = 'reports.raaf';                  // repo 5
     case ReportFundRemittance = 'reports.fund-remittance'; // repo 6
     case ReportDcar = 'reports.dcar';                  // repo 7
+    case ReportSave = 'reports.save';                  // saving a DCAR count or the RAAF details, not just reading them
     case Deposits = 'deposits';                        // misc 2
 
     case Funds = 'maintenance.funds';                  // maint 1

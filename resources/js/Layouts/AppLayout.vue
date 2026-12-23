@@ -26,7 +26,8 @@ const nav = { roots: ['/dashboard'], storageKey: 'urrs.nav-open', accordion: tru
 // Regional Viewers and Administrators choose which office the pages show; blank is every office.
 const officeView = computed(() => page.props.officeView);
 const officeOptions = computed(() => [{ value: '', label: 'All offices' }, ...(officeView.value?.offices ?? [])]);
-const pickOffice = (id) => router.post('/office-view', { office_id: id || null }, { preserveScroll: true });
+// The page starts afresh: what was typed for one office must not be saved for the next.
+const pickOffice = (id) => router.post('/office-view', { office_id: id || null }, { preserveScroll: true, preserveState: false });
 
 let removeErrorFocus;
 

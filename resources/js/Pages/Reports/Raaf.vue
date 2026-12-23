@@ -9,8 +9,14 @@ import DatePicker from '@cscro8/ui/Components/Forms/DatePicker.vue';
 import Combobox from '@cscro8/ui/Components/Forms/Combobox.vue';
 import Textarea from '@cscro8/ui/Components/Forms/Textarea.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import SaveOfficeNotice from '@/Components/SaveOfficeNotice.vue';
+import { useSaveOffice } from '@/Composables/useSaveOffice';
+import { useAuthorization } from '@/Composables/useAuthorization';
 
 defineOptions({ layout: AppLayout });
+
+const { can } = useAuthorization();
+const { mustChoose, withOffice } = useSaveOffice();
 
 /**
  * Report of Accountability for Accountable Forms. The booklet table and the
@@ -32,7 +38,7 @@ const props = defineProps({
 const form = useForm({ date_from: props.from, date_to: props.to, director_id: props.form.director_id ?? '', preparer_id: props.form.preparer_id ?? '', remarks: props.form.remarks ?? '' });
 
 const apply = () => router.get('/reports/raaf', { date_from: form.date_from, date_to: form.date_to });
-const save = () => form.post('/reports/raaf', { preserveScroll: true });
+const save = () => form.transform(withOffice).post('/reports/raaf', { preserveScroll: true });
 
 const options = (placeholder) => [{ value: '', label: placeholder }, ...props.signatories.map((s) => ({ value: s.id, label: `${s.signat_name} — ${s.designation}` }))];
 const person = (id) => props.signatories.find((s) => s.id === Number(props.form[id]));
@@ -83,8 +89,9 @@ const GROUPS = ['beg', 'rec', 'iss', 'end'];
                 <label for="remarks" class="mb-1 block text-xs font-medium text-text-muted">Remarks (saved with this period)</label>
                 <Textarea id="remarks" v-model="form.remarks" :rows="2" maxlength="5000" placeholder="Optional notes about this report..." />
             </div>
-            <div class="mt-4 text-right">
-                <Button type="submit" variant="success" icon="check" :loading="form.processing">Save Report Details</Button>
+            <SaveOfficeNotice v-if="can('reports.save')" class="mt-4" />
+            <div v-if="can('reports.save')" class="mt-4 text-right">
+                <Button type="submit" variant="success" icon="check" :loading="form.processing" :disabled="mustChoose">Save Report Details</Button>
             </div>
         </form>
     </Card>

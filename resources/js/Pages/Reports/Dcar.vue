@@ -11,9 +11,15 @@ import Alert from '@cscro8/ui/Components/Feedback/Alert.vue';
 import DatePicker from '@cscro8/ui/Components/Forms/DatePicker.vue';
 import TextInput from '@cscro8/ui/Components/Forms/TextInput.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import SaveOfficeNotice from '@/Components/SaveOfficeNotice.vue';
+import { useSaveOffice } from '@/Composables/useSaveOffice';
+import { useAuthorization } from '@/Composables/useAuthorization';
 import { useReportPrint } from '@/Composables/useReportPrint';
 
 defineOptions({ layout: AppLayout });
+
+const { can } = useAuthorization();
+const { mustChoose, withOffice } = useSaveOffice();
 
 const { print } = useReportPrint('A4 portrait', '1in 10mm');
 
@@ -78,7 +84,7 @@ const grand = computed(() => {
     return { recorded, counted, ...classify(counted, recorded) };
 });
 
-const save = () => form.post('/reports/dcar', { preserveScroll: true });
+const save = () => form.transform(withOffice).post('/reports/dcar', { preserveScroll: true });
 
 // The PDF takes the same counts in the query string, so it can be opened before saving.
 const pdf = () => {
@@ -220,8 +226,9 @@ const longDate = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US'
                 </div>
             </Card>
 
-            <div class="mb-8 flex items-center gap-3">
-                <Button type="submit" icon="check" :loading="form.processing">Save DCAR</Button>
+            <SaveOfficeNotice v-if="can('reports.save')" />
+            <div v-if="can('reports.save')" class="mb-8 flex items-center gap-3">
+                <Button type="submit" icon="check" :loading="form.processing" :disabled="mustChoose">Save DCAR</Button>
                 <span class="text-xs text-text-muted">Records this report for {{ longDate(date) }} and is written to the audit trail.</span>
             </div>
         </form>

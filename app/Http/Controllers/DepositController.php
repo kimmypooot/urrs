@@ -73,6 +73,7 @@ class DepositController extends Controller
     {
         $old = OfficeScope::table('collection_deposits')->where('id', $deposit)->where('is_deleted', 0)->first();
         abort_unless($old, 404);
+        $old->office_id && OfficeScope::saveFor($old->office_id);   // the deposit's own office, whichever are shown
         $data = $this->validated($request, false);
         $by = $request->user()->username;
 
@@ -92,6 +93,7 @@ class DepositController extends Controller
     {
         $row = OfficeScope::table('collection_deposits')->where('id', $deposit)->where('is_deleted', 0)->first();
         abort_unless($row, 404);
+        $row->office_id && OfficeScope::saveFor($row->office_id);
 
         OfficeScope::table('collection_deposits')->where('id', $deposit)->update(['is_deleted' => 1, 'updated_by' => $request->user()->username]);
         AuditEntry::record('deposit_delete', 'collection_deposits', (string) $deposit, (array) $row, null, $request->user()->username, "Deposit #{$deposit} deleted for {$row->collection_date} [{$row->fund_no}]");

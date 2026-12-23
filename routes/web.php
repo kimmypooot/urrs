@@ -28,6 +28,7 @@ use App\Http\Controllers\OrPrintController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ReportIndexController;
 use App\Http\Controllers\SettingsController;
+use App\Http\Middleware\SaveToOneOffice;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/dashboard')->name('home');
@@ -48,7 +49,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/reports/daily', [ReportController::class, 'daily'])->middleware(['can:reports.daily', 'cache.headers:no_store;private'])->name('reports.daily');
     Route::get('/reports/dcar', [ReportController::class, 'dcar'])->middleware(['can:reports.dcar', 'cache.headers:no_store;private'])->name('reports.dcar');
-    Route::post('/reports/dcar', [ReportController::class, 'dcarSave'])->middleware('can:reports.dcar')->name('reports.dcar.save');
+    Route::post('/reports/dcar', [ReportController::class, 'dcarSave'])->middleware(['can:reports.dcar', 'can:reports.save', SaveToOneOffice::class])->name('reports.dcar.save');
     Route::get('/reports/dcar/pdf', [ReportController::class, 'dcarPdf'])->middleware(['can:reports.dcar', 'cache.headers:no_store;private'])->name('reports.dcar.pdf');
     Route::get('/reports/collection', [ReportController::class, 'detailed'])->middleware(['can:reports.detailed', 'cache.headers:no_store;private'])->name('reports.collection');
     Route::get('/reports/collection/pdf', [ReportController::class, 'detailedPdf'])->middleware(['can:reports.detailed', 'cache.headers:no_store;private'])->name('reports.collection.pdf');
@@ -64,7 +65,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/reports/fund-remittance', [ReportController::class, 'fundRemittance'])->middleware(['can:reports.fund-remittance', 'cache.headers:no_store;private'])->name('reports.fund-remittance');
     Route::get('/reports/fund-remittance/pdf', [ReportController::class, 'fundRemittancePdf'])->middleware(['can:reports.fund-remittance', 'cache.headers:no_store;private'])->name('reports.fund-remittance.pdf');
     Route::get('/reports/raaf', [ReportController::class, 'raaf'])->middleware(['can:reports.raaf', 'cache.headers:no_store;private'])->name('reports.raaf');
-    Route::post('/reports/raaf', [ReportController::class, 'raafSave'])->middleware('can:reports.raaf')->name('reports.raaf.save');
+    Route::post('/reports/raaf', [ReportController::class, 'raafSave'])->middleware(['can:reports.raaf', 'can:reports.save', SaveToOneOffice::class])->name('reports.raaf.save');
     Route::get('/reports/raaf/pdf', [ReportController::class, 'raafPdf'])->middleware(['can:reports.raaf', 'cache.headers:no_store;private'])->name('reports.raaf.pdf');
 
     Route::get('/or', [OrController::class, 'index'])->middleware('can:or.issue')->name('or.index');
@@ -121,7 +122,7 @@ Route::middleware('auth')->group(function () {
     Route::middleware(['can:admin.sync', 'cache.headers:no_store;private'])->prefix('sync')->group(function () {
         Route::get('/', [DataSyncController::class, 'index'])->name('sync.index');
         Route::get('/export', [DataSyncController::class, 'export'])->name('sync.export');
-        Route::post('/import', [DataSyncController::class, 'import'])->name('sync.import');
+        Route::post('/import', [DataSyncController::class, 'import'])->middleware(SaveToOneOffice::class)->name('sync.import');
     });
     Route::middleware(['can:admin.backup', 'cache.headers:no_store;private'])->prefix('maintenance/data')->group(function () {
         Route::get('/', [CodeTransferController::class, 'index'])->name('transfer.index');
@@ -147,8 +148,8 @@ Route::middleware('auth')->group(function () {
 
     Route::middleware('can:deposits')->prefix('deposits')->name('deposits.')->group(function () {
         Route::get('/', [DepositController::class, 'index'])->middleware('cache.headers:no_store;private')->name('index');
-        Route::post('/', [DepositController::class, 'store'])->name('store');
-        Route::post('/remarks', [DepositController::class, 'remark'])->name('remark');
+        Route::post('/', [DepositController::class, 'store'])->middleware(SaveToOneOffice::class)->name('store');
+        Route::post('/remarks', [DepositController::class, 'remark'])->middleware(SaveToOneOffice::class)->name('remark');
         Route::get('/pdf', [DepositController::class, 'pdf'])->middleware('cache.headers:no_store;private')->name('pdf');
         Route::get('/csv', [DepositController::class, 'csv'])->middleware('cache.headers:no_store;private')->name('csv');
         Route::put('/{deposit}', [DepositController::class, 'update'])->whereNumber('deposit')->name('update');

@@ -39,6 +39,7 @@ URRS now issues receipts for all the CSC field and satellite offices, and for HR
 - **Search-as-you-type lists** for fund, account code, collecting officer, bank, participant names and the main fund and officer pickers.
 - **Alternate Cashier** role: a colleague designated to issue while the collecting officer is away. They are never named as the collecting officer; signatories now have a **Bonded** flag that decides who can be.
 - **Administrators can issue for another office** (or a **Test office**, whose receipts stay out of the all-offices lists), recorded in the Audit Log as issued by them for that office.
+- **Administrators save for one office at a time.** A DCAR, RAAF details, a deposit, a remark or a Data Sync import goes to the office chosen at the top of the page, and is refused while all offices are shown. Before, it could change another office's records. Regional Viewers can no longer save a DCAR or RAAF details.
 - Offices cannot be deleted once they have receipts or users, and an office's IMIS code cannot be changed once set. The old "installation office" is gone.
 
 ---

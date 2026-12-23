@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\DB;
  *
  * - Someone with an office sees only that office's rows.
  * - An administrator or a regional viewer sees every office, or one when `office_id` is on the request.
+ *   Their saves are narrowed to one chosen office (saveFor()), never to all they can see.
  *   What belongs to a person's own office alone (OR numbers, ranges, signatories) uses own() instead.
  * - Someone with no office sees only rows that belong to none, i.e. nothing in practice.
  * - With nobody signed in (the console, queued jobs) nothing is filtered.
@@ -42,6 +43,21 @@ final class OfficeScope
         request()->attributes->set('acting_office', $officeId);
     }
 
+    /** The one office this request saves for: from here on its reads and writes are that office's alone (see SaveToOneOffice). */
+    public static function saveFor(int $officeId): void
+    {
+        self::actAs($officeId);
+        request()->attributes->set('save_office', $officeId);
+    }
+
+    /** The name of the office this request saves for when it is not the person's own, for the audit trail; else null. */
+    public static function savingForOther(): ?string
+    {
+        $id = request()->attributes->get('save_office');
+
+        return $id === null || $id === self::user()?->office_id ? null : (string) Office::where('id', $id)->value('office_name');
+    }
+
     /** The test offices' ids: their receipts stay out of the all-offices views. */
     private static function testOfficeIds(): array
     {
@@ -61,6 +77,10 @@ final class OfficeScope
     /** The office a read is narrowed to: null means every office. */
     public static function filterId(): ?int
     {
+        if (request()->attributes->has('save_office')) {
+            return request()->attributes->get('save_office');
+        }
+
         if (self::seesAllOffices()) {
             // An explicit ?office_id= wins; otherwise the office picked in the header (kept in the session).
             $id = (int) (request()->query('office_id') ?? (request()->hasSession() ? request()->session()->get('office_view') : 0));
