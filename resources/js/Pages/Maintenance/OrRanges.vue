@@ -1,6 +1,6 @@
 <script setup>
 import { ref } from 'vue';
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import DatePicker from '@cscro8/ui/Components/Forms/DatePicker.vue';
 import Select from '@cscro8/ui/Components/Forms/Select.vue';
 import TextInput from '@cscro8/ui/Components/Forms/TextInput.vue';
@@ -21,10 +21,16 @@ defineOptions({ layout: AppLayout });
  * OR number ranges: the booklets of numbered forms. Only the active range issues
  * numbers; adding one makes it active, and its counter skips numbers already used.
  */
-defineProps({
+const props = defineProps({
     ranges: { type: Array, required: true },
     recycled: { type: Object, required: true },
+    /** Whose ranges these are; null for an administrator with no office who has not picked one. */
+    office: { type: Object, default: null },
 });
+
+// Sent with every change, so an office picked in another tab cannot redirect it.
+const data = () => ({ office_id: props.office?.id });
+const picksOffice = usePage().props.officeView !== null;
 
 const adding = ref(false);
 const today = new Date().toISOString().slice(0, 10);
@@ -34,7 +40,7 @@ const open = () => {
     form.clearErrors();
     adding.value = true;
 };
-const save = () => form.post('/maintenance/or-ranges', { preserveScroll: true, onSuccess: () => (adding.value = false) });
+const save = () => form.transform((d) => ({ ...d, ...data() })).post('/maintenance/or-ranges', { preserveScroll: true, onSuccess: () => (adding.value = false) });
 
 const span = (r) => r.range_start + (r.range_end ? `–${r.range_end}` : ' onward');
 const act = async (r, kind) => {
@@ -42,9 +48,9 @@ const act = async (r, kind) => {
         activate: { title: `Activate ${span(r)}?`, text: 'It becomes the only range that issues new numbers, and the current one is switched off.', confirmText: 'Activate', tone: 'primary' },
         delete: { title: `Delete ${span(r)}?`, text: 'Only a range entered by mistake can be deleted. One whose numbers are on receipts is kept.', confirmText: 'Delete', tone: 'danger' },
     };
-    if (kind === 'recompute') return router.post(`/maintenance/or-ranges/${r.id}/recompute`, {}, { preserveScroll: true });
+    if (kind === 'recompute') return router.post(`/maintenance/or-ranges/${r.id}/recompute`, data(), { preserveScroll: true });
     if (!(await confirm(asks[kind]))) return;
-    kind === 'activate' ? router.post(`/maintenance/or-ranges/${r.id}/activate`, {}, { preserveScroll: true }) : router.delete(`/maintenance/or-ranges/${r.id}`, { preserveScroll: true });
+    kind === 'activate' ? router.post(`/maintenance/or-ranges/${r.id}/activate`, data(), { preserveScroll: true }) : router.delete(`/maintenance/or-ranges/${r.id}`, { data: data(), preserveScroll: true });
 };
 
 const mdy = (iso) => (iso ? iso.slice(5, 7) + '/' + iso.slice(8, 10) + '/' + iso.slice(0, 4) : '—');
@@ -66,9 +72,12 @@ const columns = [
 
     <PageHeader title="OR Number Ranges" description="The booklets of numbered forms. Only the active range issues numbers." :breadcrumbs="[{ label: 'Home', href: '/dashboard' }, { label: 'Maintenance' }, { label: 'OR Number Ranges' }]">
         <template #actions>
-            <Button icon="plus" @click="open">Add range</Button>
+            <Button icon="plus" :disabled="!office" @click="open">Add range</Button>
         </template>
     </PageHeader>
+
+    <Alert v-if="!office" tone="warning" class="mb-4">{{ picksOffice ? 'Choose one office at the top of the page to see and add its OR number ranges.' : 'Your account is not placed in an office, so there are no ranges to show. Ask an administrator to set your unit in IMIS.' }}</Alert>
+    <Alert v-else-if="picksOffice" tone="info" class="mb-4">These are the ranges of <strong>{{ office.name }}</strong>. To see another office's, choose it at the top of the page.</Alert>
 
     <Alert v-if="recycled.in_active || recycled.other" tone="info" class="mb-4">
         <strong>{{ recycled.in_active }}</strong> recycled number{{ recycled.in_active === 1 ? '' : 's' }} in the active range will be issued first.

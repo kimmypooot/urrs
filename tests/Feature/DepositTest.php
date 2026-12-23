@@ -20,6 +20,7 @@ class DepositTest extends TestCase
         parent::setUp();
 
         $this->actingAs(User::factory()->administrator()->create());
+        $this->withSession(['office_view' => self::homeOffice()]); // what it saves is for one office
         Fund::forceCreate(['fund_no' => '01', 'fund_desc' => 'GENERAL', 'fund_acct' => 'A']);
         foreach (['EFT' => 'Electronic Fund Transfer', 'CHECK' => 'Check', 'CASH' => 'Cash', 'LDDAP' => 'LDDAP'] as $code => $label) {
             DB::table('deposit_modes')->insertOrIgnore(['code' => $code, 'label' => $label]);
@@ -28,7 +29,7 @@ class DepositTest extends TestCase
 
     private function receipt(string $no, string $date, float $total, array $over = []): void
     {
-        OrHeader::forceCreate($over + ['or_no' => $no, 'or_date' => $date, 'or_date_original' => $date, 'payor' => 'X', 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'total' => $total, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T']);
+        OrHeader::forceCreate($over + ['office_id' => self::homeOffice(), 'or_no' => $no, 'or_date' => $date, 'or_date_original' => $date, 'payor' => 'X', 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'total' => $total, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T']);
     }
 
     private function deposit(array $over = []): array

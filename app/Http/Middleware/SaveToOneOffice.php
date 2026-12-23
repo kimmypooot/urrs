@@ -18,17 +18,14 @@ class SaveToOneOffice
 {
     public function handle(Request $request, Closure $next): Response
     {
-        // Before any office is set up there is none to choose.
-        if (! OfficeScope::seesAllOffices() || ! DB::table('offices')->where('is_deleted', 0)->exists()) {
-            return $next($request);
+        if (! OfficeScope::seesAllOffices()) {
+            return OfficeScope::ownerId() === null ? back()->with('error', OfficeScope::missing()) : $next($request);
         }
 
         $office = (int) ($request->has('office_id') ? $request->input('office_id') : OfficeScope::filterId());
 
         if (! DB::table('offices')->where('id', $office)->where('is_deleted', 0)->exists()) {
-            $message = 'Choose one office at the top of the page first: this is saved for a single office. Nothing was saved.';
-
-            return back()->withErrors(['office_id' => $message])->with('error', $message);
+            return back()->withErrors(['office_id' => OfficeScope::missing()])->with('error', OfficeScope::missing());
         }
 
         OfficeScope::saveFor($office);

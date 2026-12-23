@@ -30,10 +30,11 @@ class CashBookTest extends TestCase
     private function line(string $orNo, string $date, string $fund, float $amount, ?string $descript = 'DESC', string $code = 'x', array $over = []): void
     {
         $or = OrHeader::forceCreate($over + [
+            'office_id' => self::homeOffice(),
             'or_no' => $orNo, 'or_date' => $date, 'or_date_original' => $date, 'payor' => 'dela cruz', 'fund_no' => $fund, 'fund_desc' => $fund === '02' ? 'FISCAL AUTONOMY (TRUST) RECEIPT FUND' : 'GENERAL FUND',
             'total' => $amount, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T',
         ]);
-        OrItem::create(['header_id' => $or->id, 'or_no' => $orNo, 'or_date' => $date, 'fund_no' => $fund, 'fund_desc' => 'G', 'code' => $code, 'nature' => '', 'descript' => $descript, 'amount' => $amount]);
+        OrItem::create(['office_id' => self::homeOffice(), 'header_id' => $or->id, 'or_no' => $orNo, 'or_date' => $date, 'fund_no' => $fund, 'fund_desc' => 'G', 'code' => $code, 'nature' => '', 'descript' => $descript, 'amount' => $amount]);
     }
 
     private function props(string $q = '?date_from=2026-07-01&date_to=2026-07-31')
@@ -66,7 +67,7 @@ class CashBookTest extends TestCase
     public function test_a_second_line_of_a_receipt_leaves_the_payor_blank_and_the_catalogue_name_fills_in(): void
     {
         $this->line('1', '2026-07-01', '01', 100, 'FIRST');
-        OrItem::create(['header_id' => OrHeader::first()->id, 'or_no' => '1', 'or_date' => '2026-07-01', 'fund_no' => '01', 'fund_desc' => 'G', 'code' => '613-01', 'nature' => '', 'descript' => null, 'amount' => 25]);
+        OrItem::create(['office_id' => self::homeOffice(), 'header_id' => OrHeader::first()->id, 'or_no' => '1', 'or_date' => '2026-07-01', 'fund_no' => '01', 'fund_desc' => 'G', 'code' => '613-01', 'nature' => '', 'descript' => null, 'amount' => 25]);
 
         $rows = $this->props()['book'][0]['rows'];
 
@@ -89,6 +90,7 @@ class CashBookTest extends TestCase
 
     public function test_the_header_names_the_approving_officer_and_the_signed_in_persons_office(): void
     {
+        $this->user->forceFill(['office_id' => null])->save();
         DB::table('settings')->updateOrInsert(['setting_key' => 'signatory_approved_by'], ['setting_value' => 'REY UY']);
         $id = DB::table('offices')->insertGetId(['office_name' => 'CSC Field Office-Eastern Samar', 'office_address' => 'x', 'contact_details' => 'x', 'status' => 'active']);
         DB::table('signatories')->insert(['signat_name' => 'REY UY', 'designation' => 'Director II', 'office_id' => $id]);

@@ -26,8 +26,8 @@ class CollectionAnalysisTest extends TestCase
 
     private function line(string $no, string $date, string $descript, float $amount, array $over = [], array $lineOver = []): void
     {
-        $h = OrHeader::forceCreate($over + ['or_no' => $no, 'or_date' => $date, 'or_date_original' => $date, 'payor' => 'X', 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'total' => $amount, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T']);
-        DB::table('or_items')->insert($lineOver + ['header_id' => $h->id, 'or_no' => $no, 'or_date' => $date, 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'code' => 'AUTH', 'nature' => 'AUTHENTICATION', 'descript' => $descript, 'amount' => $amount]);
+        $h = OrHeader::forceCreate($over + ['office_id' => self::homeOffice(), 'or_no' => $no, 'or_date' => $date, 'or_date_original' => $date, 'payor' => 'X', 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'total' => $amount, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T']);
+        DB::table('or_items')->insert($lineOver + ['office_id' => self::homeOffice(), 'header_id' => $h->id, 'or_no' => $no, 'or_date' => $date, 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'code' => 'AUTH', 'nature' => 'AUTHENTICATION', 'descript' => $descript, 'amount' => $amount]);
     }
 
     private function f(array $o = []): array

@@ -173,6 +173,7 @@ class OrController extends Controller
     private function issueContext(Request $request): array
     {
         $ctx = OfficeFunds::forUser($request->user());
+        $ctx['blocked'] ??= OrService::needsOffice();
         $settings = DB::table('settings')->where('setting_key', OfficeScope::settingKey('signatory_approved_by'))->pluck('setting_value', 'setting_key');
 
         return [

@@ -743,7 +743,7 @@ Go to Maintenance, then Signatories to manage the authorized signatories whose n
 
 ### 9.4 OR Number Ranges
 
-Ranges, recycled numbers and low-number alerts are kept **per office**. You see and activate only your own office's ranges.
+Ranges, recycled numbers and low-number alerts are kept **per office**. You see and activate only your own office's ranges. An administrator sees the office chosen at the top of the page, else their own; the page says whose ranges it shows.
 
 Go to Maintenance, then OR Number Ranges to add and activate receipt booklet number series. Enter the Received Date and whether the booklet was newly received or carried over as a beginning balance. The system automatically skips OR numbers that have already been issued when activating a range.
 
@@ -888,6 +888,8 @@ Change a role or an office in **Collecting Officers** (section 10.2a), not here.
 Go to Administration, then Office Management. Each office that **issues receipts** is listed here: the CSC field offices and satellite offices, plus the regional support units that have their own cashier (**HRD, MSD and ESD**). Other divisions (ORD, PSED, PALD, LSD) have no cashier and are not listed.
 
 Every office is its own island for receipts: its OR numbers, ranges, signatories, deposits, remarks and reports are separate. An office does not see another office's receipts; only Administrators and Regional Viewers see all of them.
+
+**Every receipt has an office.** An administrator who belongs to no office must choose the office before issuing a receipt or adding an OR number range. Someone else whose account is not placed in an office cannot save until their unit is set in IMIS. A legacy import is saved for the office it was uploaded for, whoever runs it.
 
 **Saving as an administrator.** A DCAR, RAAF details, a deposit, a remark or a Data Sync import is saved for one office. Choose that office at the top of the page first; the page then says which office you are saving for. While all offices are shown, nothing is saved. The Audit Log names the office when it is not your own.
 

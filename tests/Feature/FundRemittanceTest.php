@@ -44,8 +44,8 @@ class FundRemittanceTest extends TestCase
 
     private function line(string $orNo, string $fund, string $code, float $amount, ?string $descript = null, string $date = '2026-07-05', array $over = []): void
     {
-        $or = OrHeader::forceCreate($over + ['or_no' => $orNo, 'or_date' => $date, 'or_date_original' => $date, 'payor' => 'X', 'fund_no' => $fund, 'fund_desc' => 'F', 'total' => $amount, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T']);
-        OrItem::create(['header_id' => $or->id, 'or_no' => $orNo, 'or_date' => $date, 'fund_no' => $fund, 'fund_desc' => 'F', 'code' => $code, 'nature' => 'NAT '.$code, 'descript' => $descript, 'amount' => $amount]);
+        $or = OrHeader::forceCreate($over + ['office_id' => self::homeOffice(), 'or_no' => $orNo, 'or_date' => $date, 'or_date_original' => $date, 'payor' => 'X', 'fund_no' => $fund, 'fund_desc' => 'F', 'total' => $amount, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T']);
+        OrItem::create(['office_id' => self::homeOffice(), 'header_id' => $or->id, 'or_no' => $orNo, 'or_date' => $date, 'fund_no' => $fund, 'fund_desc' => 'F', 'code' => $code, 'nature' => 'NAT '.$code, 'descript' => $descript, 'amount' => $amount]);
     }
 
     private function report(): array

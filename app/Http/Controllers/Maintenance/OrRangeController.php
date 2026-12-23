@@ -20,6 +20,7 @@ class OrRangeController extends Controller
 {
     public function index(): Response
     {
+        $office = OfficeScope::settle();
         $ranges = OfficeScope::own('or_number_ranges')->orderByDesc('id')->get();
         $active = $ranges->firstWhere('is_active', 1);
 
@@ -35,6 +36,7 @@ class OrRangeController extends Controller
                 'received_date' => $r->received_date, 'source' => $r->source, 'is_active' => (bool) $r->is_active,
                 'is_exhausted' => (bool) $r->is_exhausted, 'created_by' => $r->created_by,
             ]),
+            'office' => $office === null ? null : ['id' => $office, 'name' => DB::table('offices')->where('id', $office)->value('office_name')],
             'recycled' => ['in_active' => $inActive, 'other' => $other],
         ]);
     }
@@ -47,6 +49,9 @@ class OrRangeController extends Controller
             'received_date' => ['nullable', 'date'],
             'source' => ['nullable', Rule::in(['beginning', 'receipt'])],
         ], ['range_start.regex' => 'Use digits only, as printed on the form.', 'range_end.regex' => 'Use digits only, as printed on the form.']);
+        if (OfficeScope::settle() === null) {
+            return back()->with('error', OfficeScope::missing());
+        }
         $by = $request->user()->username;
         $start = trim($data['range_start']);
         $end = trim((string) ($data['range_end'] ?? '')) ?: null;
@@ -88,6 +93,7 @@ class OrRangeController extends Controller
 
     public function activate(Request $request, int $range): RedirectResponse
     {
+        OfficeScope::settle();
         $by = $request->user()->username;
         $row = null;
 
@@ -133,6 +139,7 @@ class OrRangeController extends Controller
 
     public function recompute(int $range): RedirectResponse
     {
+        OfficeScope::settle();
         abort_unless(OfficeScope::own('or_number_ranges')->where('id', $range)->exists(), 404);
         $result = OrRanges::recompute($range);
 
@@ -141,6 +148,7 @@ class OrRangeController extends Controller
 
     public function destroy(Request $request, int $range): RedirectResponse
     {
+        OfficeScope::settle();
         try {
             $refused = OrRanges::oneAtATime(function () use ($request, $range) {
                 $row = OfficeScope::own('or_number_ranges')->where('id', $range)->lockForUpdate()->first();

@@ -28,10 +28,11 @@ class OrActionsTest extends TestCase
     private function receipt(string $orNo = '0001'): OrHeader
     {
         $or = OrHeader::forceCreate([
+            'office_id' => self::homeOffice(),
             'or_no' => $orNo, 'or_date' => '2026-07-01', 'or_date_original' => '2026-07-01', 'payor' => 'DOE, JANE',
             'fund_no' => '03', 'fund_desc' => 'TRAINING', 'total' => 1500, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T',
         ]);
-        OrItem::forceCreate(['header_id' => $or->id, 'or_no' => $orNo, 'or_date' => '2026-07-01', 'fund_no' => '03', 'fund_desc' => 'T', 'code' => 'c', 'nature' => 'n', 'amount' => 1500]);
+        OrItem::forceCreate(['office_id' => self::homeOffice(), 'header_id' => $or->id, 'or_no' => $orNo, 'or_date' => '2026-07-01', 'fund_no' => '03', 'fund_desc' => 'T', 'code' => 'c', 'nature' => 'n', 'amount' => 1500]);
         OrPayee::forceCreate(['header_id' => $or->id, 'seq' => 1, 'payee_name' => 'A']);
 
         return $or;
@@ -75,7 +76,7 @@ class OrActionsTest extends TestCase
     public function test_deleting_removes_the_receipt_and_recycles_its_number_into_the_active_range(): void
     {
         $or = $this->receipt();
-        $rangeId = DB::table('or_number_ranges')->insertGetId(['range_start' => '0001', 'range_end' => '0100', 'current_no' => '0001', 'is_active' => 1, 'created_by' => 'T', 'source' => 'beginning']);
+        $rangeId = DB::table('or_number_ranges')->insertGetId(['office_id' => self::homeOffice(), 'range_start' => '0001', 'range_end' => '0100', 'current_no' => '0001', 'is_active' => 1, 'created_by' => 'T', 'source' => 'beginning']);
         DB::table('or_print_requests')->insert(['request_uid' => md5('a'), 'or_header_id' => $or->id, 'or_no' => '0001', 'action' => 'print', 'output' => 'pdf', 'requested_by' => 'T']);
         [$lines, $names] = [$or->items()->orderBy('id')->pluck('amount')->all(), $or->payees()->orderBy('seq')->pluck('payee_name')->all()];
         $this->assertNotEmpty($lines);

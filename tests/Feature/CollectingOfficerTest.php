@@ -25,7 +25,7 @@ class CollectingOfficerTest extends TestCase
         parent::setUp();
 
         config(['services.imis.api_url' => self::API, 'services.imis.api_token' => 'tok']);
-        $this->admin = User::factory()->administrator()->create(['imis_user_id' => 7]);
+        $this->admin = User::factory()->administrator()->create(['imis_user_id' => 7, 'office_id' => null]);
     }
 
     /** @return array<string, mixed> */

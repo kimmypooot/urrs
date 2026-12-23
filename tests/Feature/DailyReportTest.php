@@ -28,17 +28,18 @@ class DailyReportTest extends TestCase
     private function deposit(array $over): void
     {
         DB::table('deposit_modes')->insertOrIgnore(['code' => 'cash', 'label' => 'Cash']);
-        DB::table('collection_deposits')->insert($over + ['collection_date' => '2026-07-01', 'deposit_date' => '2026-07-02', 'mode_code' => 'cash', 'amount' => 1, 'created_by' => 'T']);
+        DB::table('collection_deposits')->insert($over + ['office_id' => self::homeOffice(), 'collection_date' => '2026-07-01', 'deposit_date' => '2026-07-02', 'mode_code' => 'cash', 'amount' => 1, 'created_by' => 'T']);
     }
 
     private function receipt(string $orNo, string $date, array $amounts, array $over = []): OrHeader
     {
         $or = OrHeader::forceCreate($over + [
+            'office_id' => self::homeOffice(),
             'or_no' => $orNo, 'or_date' => $date, 'or_date_original' => $date, 'payor' => "PAYOR {$orNo}", 'fund_no' => '01', 'fund_desc' => 'GENERAL FUND',
             'total' => array_sum($amounts), 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T',
         ]);
         foreach ($amounts as $i => $amount) {
-            OrItem::create(['header_id' => $or->id, 'or_no' => $orNo, 'or_date' => $date, 'fund_no' => '01', 'fund_desc' => 'G', 'code' => "c{$i}", 'nature' => "NATURE {$i}", 'descript' => $i === 0 ? null : "DESC {$i}", 'amount' => $amount, 'is_cancelled' => $over['is_cancelled'] ?? 0]);
+            OrItem::create(['office_id' => self::homeOffice(), 'header_id' => $or->id, 'or_no' => $orNo, 'or_date' => $date, 'fund_no' => '01', 'fund_desc' => 'G', 'code' => "c{$i}", 'nature' => "NATURE {$i}", 'descript' => $i === 0 ? null : "DESC {$i}", 'amount' => $amount, 'is_cancelled' => $over['is_cancelled'] ?? 0]);
         }
 
         return $or;
@@ -90,8 +91,8 @@ class DailyReportTest extends TestCase
 
     public function test_remarks_and_deposit_notes_are_shown_even_on_a_day_with_no_receipts(): void
     {
-        DB::table('collection_remarks')->insert(['collection_date' => '2026-07-01', 'fund_no' => '02', 'remarks' => 'Holiday: no collection.', 'created_by' => 'T']);
-        DB::table('collection_remarks')->insert(['collection_date' => '2026-07-01', 'fund_no' => '01', 'remarks' => '', 'created_by' => 'T']); // empty: not shown
+        DB::table('collection_remarks')->insert(['office_id' => self::homeOffice(), 'collection_date' => '2026-07-01', 'fund_no' => '02', 'remarks' => 'Holiday: no collection.', 'created_by' => 'T']);
+        DB::table('collection_remarks')->insert(['office_id' => self::homeOffice(), 'collection_date' => '2026-07-01', 'fund_no' => '01', 'remarks' => '', 'created_by' => 'T']); // empty: not shown
         $this->deposit(['fund_no' => '02', 'remarks' => 'Holiday: no collection.']);        // same as the remark: not repeated
         $this->deposit(['fund_no' => '02', 'remarks' => 'Deposited &amp; verified']);       // the old system stored it encoded
         $this->deposit(['fund_no' => '01', 'remarks' => 'Late deposit']);

@@ -84,7 +84,7 @@ class MaintenanceTest extends TestCase
         $this->delete('/maintenance/funds/01')->assertSessionHas('error');
         DB::table('account_codes')->delete();
 
-        OrHeader::forceCreate(['or_no' => '1', 'or_date' => '2026-01-02', 'or_date_original' => '2026-01-02', 'payor' => 'X', 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'total' => 1, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T']);
+        OrHeader::forceCreate(['office_id' => self::homeOffice(), 'or_no' => '1', 'or_date' => '2026-01-02', 'or_date_original' => '2026-01-02', 'payor' => 'X', 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'total' => 1, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T']);
         $this->delete('/maintenance/funds/01')->assertSessionHas('error');
         $this->assertDatabaseHas('funds', ['fund_no' => '01']);
 
@@ -123,8 +123,8 @@ class MaintenanceTest extends TestCase
     public function test_a_code_used_on_a_receipt_cannot_be_deleted(): void
     {
         $this->code();
-        $or = OrHeader::forceCreate(['or_no' => '1', 'or_date' => '2026-01-02', 'or_date_original' => '2026-01-02', 'payor' => 'X', 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'total' => 1, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T']);
-        DB::table('or_items')->insert(['header_id' => $or->id, 'or_no' => '1', 'or_date' => '2026-01-02', 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'code' => '100', 'nature' => 'FEE', 'descript' => 'FEE', 'amount' => 1]);
+        $or = OrHeader::forceCreate(['office_id' => self::homeOffice(), 'or_no' => '1', 'or_date' => '2026-01-02', 'or_date_original' => '2026-01-02', 'payor' => 'X', 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'total' => 1, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T']);
+        DB::table('or_items')->insert(['office_id' => self::homeOffice(), 'header_id' => $or->id, 'or_no' => '1', 'or_date' => '2026-01-02', 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'code' => '100', 'nature' => 'FEE', 'descript' => 'FEE', 'amount' => 1]);
 
         $this->delete('/maintenance/codes', ['fund_no' => '01', 'code' => '100'])->assertSessionHas('error');
         $this->assertDatabaseHas('account_codes', ['code' => '100']);
@@ -199,8 +199,8 @@ class MaintenanceTest extends TestCase
         $this->seminars(['1', '2', '5']);
         $this->assertSame('622-01-6', $this->suggested());
 
-        $or = OrHeader::forceCreate(['or_no' => '1', 'or_date' => '2026-01-02', 'or_date_original' => '2026-01-02', 'payor' => 'X', 'fund_no' => '03', 'fund_desc' => 'T', 'total' => 1, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T']);
-        DB::table('or_items')->insert(['header_id' => $or->id, 'or_no' => '1', 'or_date' => '2026-01-02', 'fund_no' => '03', 'fund_desc' => 'T', 'code' => '622-01-7', 'nature' => 'SEMINAR FEES', 'amount' => 1]);
+        $or = OrHeader::forceCreate(['office_id' => self::homeOffice(), 'or_no' => '1', 'or_date' => '2026-01-02', 'or_date_original' => '2026-01-02', 'payor' => 'X', 'fund_no' => '03', 'fund_desc' => 'T', 'total' => 1, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T']);
+        DB::table('or_items')->insert(['office_id' => self::homeOffice(), 'header_id' => $or->id, 'or_no' => '1', 'or_date' => '2026-01-02', 'fund_no' => '03', 'fund_desc' => 'T', 'code' => '622-01-7', 'nature' => 'SEMINAR FEES', 'amount' => 1]);
         $this->assertSame('622-01-8', $this->suggested());
     }
 
@@ -300,7 +300,7 @@ class MaintenanceTest extends TestCase
         $this->assertDatabaseHas('signatories', ['signat_name' => 'JUAN DELA CRUZ']);
 
         $this->post('/maintenance/signatories/defaults', ['prepared_by' => 'JUAN DELA CRUZ', 'approved_by' => ''])->assertSessionHasNoErrors();
-        $this->assertDatabaseHas('settings', ['setting_key' => 'signatory_prepared_by', 'setting_value' => 'JUAN DELA CRUZ']);
+        $this->assertDatabaseHas('settings', ['setting_key' => 'signatory_prepared_by@'.self::homeOffice(), 'setting_value' => 'JUAN DELA CRUZ']);
         $this->post('/maintenance/signatories/defaults', ['prepared_by' => 'SOMEONE ELSE'])->assertSessionHasErrors('prepared_by');
 
         $this->delete("/maintenance/signatories/{$id}")->assertSessionHas('status');
@@ -311,7 +311,7 @@ class MaintenanceTest extends TestCase
     public function test_a_new_or_range_becomes_active_and_skips_numbers_already_on_receipts(): void
     {
         foreach (['0005', '0006'] as $no) {
-            OrHeader::forceCreate(['or_no' => $no, 'or_date' => '2026-01-02', 'or_date_original' => '2026-01-02', 'payor' => 'X', 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'total' => 1, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T']);
+            OrHeader::forceCreate(['office_id' => self::homeOffice(), 'or_no' => $no, 'or_date' => '2026-01-02', 'or_date_original' => '2026-01-02', 'payor' => 'X', 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'total' => 1, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T']);
         }
         $this->post('/maintenance/or-ranges', ['range_start' => '0001', 'range_end' => '0004'])->assertSessionHasNoErrors();
         $this->post('/maintenance/or-ranges', ['range_start' => '0005', 'range_end' => '0050'])->assertSessionHas('status');
@@ -326,11 +326,11 @@ class MaintenanceTest extends TestCase
         $active = DB::table('or_number_ranges')->value('id');
         $this->delete("/maintenance/or-ranges/{$active}")->assertSessionHas('error');
 
-        $old = DB::table('or_number_ranges')->insertGetId(['range_start' => '9001', 'range_end' => '9002', 'current_no' => '9002', 'is_active' => 0, 'is_exhausted' => 1, 'created_by' => 'T']);
+        $old = DB::table('or_number_ranges')->insertGetId(['office_id' => self::homeOffice(), 'range_start' => '9001', 'range_end' => '9002', 'current_no' => '9002', 'is_active' => 0, 'is_exhausted' => 1, 'created_by' => 'T']);
         $this->post("/maintenance/or-ranges/{$old}/activate")->assertSessionHas('error');
         $this->assertDatabaseHas('or_number_ranges', ['id' => $active, 'is_active' => 1]);
 
-        $other = DB::table('or_number_ranges')->insertGetId(['range_start' => '8001', 'range_end' => '8010', 'current_no' => '8001', 'is_active' => 0, 'created_by' => 'T']);
+        $other = DB::table('or_number_ranges')->insertGetId(['office_id' => self::homeOffice(), 'range_start' => '8001', 'range_end' => '8010', 'current_no' => '8001', 'is_active' => 0, 'created_by' => 'T']);
         $this->post("/maintenance/or-ranges/{$other}/activate")->assertSessionHas('status');
         $this->assertDatabaseHas('or_number_ranges', ['id' => $other, 'is_active' => 1]);
         $this->assertDatabaseHas('or_number_ranges', ['id' => $active, 'is_active' => 0]);
@@ -339,9 +339,9 @@ class MaintenanceTest extends TestCase
 
     public function test_the_recompute_moves_the_counter_past_used_numbers_and_marks_a_full_range_used_up(): void
     {
-        $id = DB::table('or_number_ranges')->insertGetId(['range_start' => '1', 'range_end' => '2', 'current_no' => '1', 'is_active' => 1, 'created_by' => 'T']);
+        $id = DB::table('or_number_ranges')->insertGetId(['office_id' => self::homeOffice(), 'range_start' => '1', 'range_end' => '2', 'current_no' => '1', 'is_active' => 1, 'created_by' => 'T']);
         foreach (['1', '2'] as $no) {
-            OrHeader::forceCreate(['or_no' => $no, 'or_date' => '2026-01-02', 'or_date_original' => '2026-01-02', 'payor' => 'X', 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'total' => 1, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T']);
+            OrHeader::forceCreate(['office_id' => self::homeOffice(), 'or_no' => $no, 'or_date' => '2026-01-02', 'or_date_original' => '2026-01-02', 'payor' => 'X', 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'total' => 1, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T']);
         }
 
         $this->post("/maintenance/or-ranges/{$id}/recompute");
@@ -425,7 +425,7 @@ class MaintenanceTest extends TestCase
         $this->post('/office', $body + ['fund_mode' => 'selected', 'funds' => ['01']])->assertSessionHasErrors('default_fund');
         $this->post('/office', $body + ['fund_mode' => 'selected', 'funds' => ['99'], 'default_fund' => '-'])->assertSessionHasErrors('funds');
         $this->post('/office', $body + ['fund_mode' => 'all', 'funds' => ['01']])->assertSessionHasErrors('fund_mode');
-        $this->assertDatabaseCount('offices', 0);
+        $this->assertDatabaseMissing('offices', ['office_name' => 'X']);
 
         $this->post('/office', $body + ['fund_mode' => 'selected', 'funds' => [], 'default_fund' => '-'])->assertSessionHasNoErrors();
         $this->assertDatabaseHas('offices', ['office_name' => 'X', 'funds_configured' => 1]);

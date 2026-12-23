@@ -23,16 +23,17 @@ class RaafTest extends TestCase
 
         Fund::forceCreate(['fund_no' => '01', 'fund_desc' => 'GENERAL', 'fund_acct' => 'A']);
         $this->user = User::factory()->administrator()->create();
+        $this->withSession(['office_view' => self::homeOffice()]); // what it saves is for one office
     }
 
     private function range(string $start, ?string $end, string $received, string $source = 'receipt'): void
     {
-        DB::table('or_number_ranges')->insert(['range_start' => $start, 'range_end' => $end, 'received_date' => $received, 'source' => $source, 'current_no' => $start, 'created_by' => 'T']);
+        DB::table('or_number_ranges')->insert(['office_id' => self::homeOffice(), 'range_start' => $start, 'range_end' => $end, 'received_date' => $received, 'source' => $source, 'current_no' => $start, 'created_by' => 'T']);
     }
 
     private function receipt(string $no, string $date, float $total = 100, array $over = []): void
     {
-        OrHeader::forceCreate($over + ['or_no' => $no, 'or_date' => $date, 'or_date_original' => $date, 'payor' => 'X', 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'total' => $total, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T']);
+        OrHeader::forceCreate($over + ['office_id' => self::homeOffice(), 'or_no' => $no, 'or_date' => $date, 'or_date_original' => $date, 'payor' => 'X', 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'total' => $total, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T']);
     }
 
     public function test_a_booklet_shows_what_it_started_with_received_issued_and_has_left(): void
@@ -83,7 +84,7 @@ class RaafTest extends TestCase
             DB::table('deposit_modes')->insertOrIgnore(['code' => $code, 'label' => $code]);
         }
         foreach ([['01', 'cash', 60], ['01', 'CHECK', 40], ['01', 'EFT', 5]] as [$fund, $mode, $amount]) {
-            DB::table('collection_deposits')->insert(['fund_no' => $fund, 'collection_date' => '2026-07-01', 'deposit_date' => '2026-07-02', 'mode_code' => $mode, 'amount' => $amount, 'created_by' => 'T']);
+            DB::table('collection_deposits')->insert(['office_id' => self::homeOffice(), 'fund_no' => $fund, 'collection_date' => '2026-07-01', 'deposit_date' => '2026-07-02', 'mode_code' => $mode, 'amount' => $amount, 'created_by' => 'T']);
         }
 
         $summary = Raaf::summary('2026-07-01', '2026-07-31');
@@ -96,7 +97,7 @@ class RaafTest extends TestCase
 
     public function test_saving_twice_keeps_one_row_for_the_period_and_is_audited(): void
     {
-        $dir = DB::table('signatories')->insertGetId(['signat_name' => 'A DIRECTOR', 'designation' => 'Director II']);
+        $dir = DB::table('signatories')->insertGetId(['office_id' => self::homeOffice(), 'signat_name' => 'A DIRECTOR', 'designation' => 'Director II']);
         $url = '/reports/raaf';
         $data = ['date_from' => '2026-07-01', 'date_to' => '2026-07-31', 'director_id' => $dir, 'remarks' => '  first  '];
 
@@ -127,7 +128,8 @@ class RaafTest extends TestCase
 
     public function test_the_pdf_is_landscape_and_names_the_saved_signatories(): void
     {
-        $dir = DB::table('signatories')->insertGetId(['signat_name' => 'A DIRECTOR', 'designation' => 'Director II']);
+        $dir = DB::table('signatories')->insertGetId(['office_id' => self::homeOffice(), 'signat_name' => 'A DIRECTOR', 'designation' => 'Director II']);
+        $this->actingAs($this->user);
         Raaf::save('2026-07-01', '2026-07-31', 'Noted.', $dir, null, 'T');
 
         $response = $this->actingAs($this->user)->get('/reports/raaf/pdf?date_from=2026-07-01&date_to=2026-07-31');

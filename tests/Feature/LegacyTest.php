@@ -56,8 +56,8 @@ class LegacyTest extends TestCase
 
     private function receipt(string $no, string $date, float $amount, array $line = []): void
     {
-        $h = OrHeader::forceCreate(['or_no' => $no, 'or_date' => $date, 'or_date_original' => $date, 'payor' => 'JUAN', 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'total' => $amount, 'trans_type' => 1, 'col_off' => 'OFFICER', 'created_by' => 'T']);
-        DB::table('or_items')->insert(['header_id' => $h->id, 'or_no' => $no, 'or_date' => $date, 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'code' => 'AUTH', 'nature' => 'AUTHENTICATION', 'descript' => $line['descript'] ?? 'X', 'amount' => $amount]);
+        $h = OrHeader::forceCreate(['office_id' => self::homeOffice(), 'or_no' => $no, 'or_date' => $date, 'or_date_original' => $date, 'payor' => 'JUAN', 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'total' => $amount, 'trans_type' => 1, 'col_off' => 'OFFICER', 'created_by' => 'T']);
+        DB::table('or_items')->insert(['office_id' => self::homeOffice(), 'header_id' => $h->id, 'or_no' => $no, 'or_date' => $date, 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'code' => 'AUTH', 'nature' => 'AUTHENTICATION', 'descript' => $line['descript'] ?? 'X', 'amount' => $amount]);
     }
 
     private function preview(): TestResponse

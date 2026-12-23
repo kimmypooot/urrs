@@ -39,12 +39,12 @@ class OrIssueTest extends TestCase
 
     private function range(string $start = '0001', string $end = '0010', ?string $current = null, array $over = []): int
     {
-        return DB::table('or_number_ranges')->insertGetId($over + ['range_start' => $start, 'range_end' => $end, 'current_no' => $current ?? $start, 'is_active' => 1, 'created_by' => 'T']);
+        return DB::table('or_number_ranges')->insertGetId($over + ['office_id' => self::homeOffice(), 'range_start' => $start, 'range_end' => $end, 'current_no' => $current ?? $start, 'is_active' => 1, 'created_by' => 'T']);
     }
 
     private function recycle(string $orNo, string $at = '2026-01-01 00:00:00'): void
     {
-        DB::table('recycled_or_numbers')->insert(['or_no' => $orNo, 'recycled_at' => $at, 'recycled_by' => 'T']);
+        DB::table('recycled_or_numbers')->insert(['office_id' => self::homeOffice(), 'or_no' => $orNo, 'recycled_at' => $at, 'recycled_by' => 'T']);
     }
 
     private function form(array $over = []): array
@@ -121,7 +121,7 @@ class OrIssueTest extends TestCase
         $this->range();
         $this->recycle('0001');
         $this->recycle('0002');
-        OrHeader::forceCreate(['or_no' => '0001', 'or_date' => '2026-07-01', 'or_date_original' => '2026-07-01', 'payor' => 'X', 'fund_no' => '01', 'fund_desc' => 'G', 'total' => 1, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T']);
+        OrHeader::forceCreate(['office_id' => self::homeOffice(), 'or_no' => '0001', 'or_date' => '2026-07-01', 'or_date_original' => '2026-07-01', 'payor' => 'X', 'fund_no' => '01', 'fund_desc' => 'G', 'total' => 1, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T']);
 
         $this->issue();
 
@@ -133,7 +133,7 @@ class OrIssueTest extends TestCase
     {
         $this->range('0001', '0010', '0003');
         foreach (['0003', '0004'] as $n) {
-            OrHeader::forceCreate(['or_no' => $n, 'or_date' => '2026-07-01', 'or_date_original' => '2026-07-01', 'payor' => 'X', 'fund_no' => '01', 'fund_desc' => 'G', 'total' => 1, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T']);
+            OrHeader::forceCreate(['office_id' => self::homeOffice(), 'or_no' => $n, 'or_date' => '2026-07-01', 'or_date_original' => '2026-07-01', 'payor' => 'X', 'fund_no' => '01', 'fund_desc' => 'G', 'total' => 1, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T']);
         }
 
         $this->issue();
@@ -259,7 +259,7 @@ class OrIssueTest extends TestCase
     {
         $this->range('0100', '0200', '0150');
         $this->recycle('0120');
-        DB::table('settings')->insert(['setting_key' => 'signatory_approved_by', 'setting_value' => 'Rey Uy']);
+        DB::table('settings')->insert(['setting_key' => 'signatory_approved_by@'.self::homeOffice(), 'setting_value' => 'Rey Uy']);
 
         $props = $this->actingAs($this->user)->get('/or/create')->assertOk()->viewData('page')['props']['issue'];
 

@@ -32,10 +32,11 @@ class OrPrintTest extends TestCase
     private function receipt(string $orNo = '0001', array $over = []): OrHeader
     {
         $or = OrHeader::forceCreate($over + [
+            'office_id' => self::homeOffice(),
             'or_no' => $orNo, 'or_date' => '2026-07-01', 'or_date_original' => '2026-07-01', 'payor' => 'DOE, JANE',
             'fund_no' => '01', 'fund_desc' => 'GENERAL', 'total' => 1250.5, 'trans_type' => 1, 'col_off' => 'REY UY', 'created_by' => 'T',
         ]);
-        OrItem::create(['header_id' => $or->id, 'or_no' => $orNo, 'or_date' => '2026-07-01', 'fund_no' => '01', 'fund_desc' => 'G', 'code' => '613-01', 'nature' => 'CERTIFICATION', 'descript' => 'CERTIFICATION (2 copies)', 'amount' => 1250.5]);
+        OrItem::create(['office_id' => self::homeOffice(), 'header_id' => $or->id, 'or_no' => $orNo, 'or_date' => '2026-07-01', 'fund_no' => '01', 'fund_desc' => 'G', 'code' => '613-01', 'nature' => 'CERTIFICATION', 'descript' => 'CERTIFICATION (2 copies)', 'amount' => 1250.5]);
 
         return $or;
     }
@@ -220,7 +221,7 @@ class OrPrintTest extends TestCase
         $or = $this->receipt();
         $or->items()->delete();
         foreach (range(1, 12) as $n) {
-            OrItem::create(['header_id' => $or->id, 'or_no' => '0001', 'or_date' => '2026-07-01', 'fund_no' => '01', 'fund_desc' => 'G', 'code' => "c{$n}", 'nature' => "FEE NUMBER {$n}", 'descript' => "A LONG DESCRIPTION FOR FEE NUMBER {$n} THAT WRAPS", 'amount' => $n]);
+            OrItem::create(['office_id' => self::homeOffice(), 'header_id' => $or->id, 'or_no' => '0001', 'or_date' => '2026-07-01', 'fund_no' => '01', 'fund_desc' => 'G', 'code' => "c{$n}", 'nature' => "FEE NUMBER {$n}", 'descript' => "A LONG DESCRIPTION FOR FEE NUMBER {$n} THAT WRAPS", 'amount' => $n]);
         }
 
         $escp = OrEscp::render($or->fresh());

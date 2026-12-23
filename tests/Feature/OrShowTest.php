@@ -29,6 +29,7 @@ class OrShowTest extends TestCase
     private function receipt(array $attributes = []): OrHeader
     {
         return OrHeader::forceCreate([
+            'office_id' => self::homeOffice(),
             'or_no' => '0001', 'or_date' => '2026-07-01', 'or_date_original' => '2026-07-01', 'payor' => 'DOE, JANE',
             'fund_no' => '03', 'fund_desc' => 'TRAINING', 'total' => 1500, 'trans_type' => 1,
             'col_off' => 'X', 'created_by' => 'jtan', 'created_at' => '2026-07-01 09:00:00', ...$attributes,
@@ -52,7 +53,7 @@ class OrShowTest extends TestCase
     public function test_it_shows_the_lines_the_participants_and_the_issuers_name(): void
     {
         $or = $this->receipt();
-        OrItem::forceCreate(['header_id' => $or->id, 'or_no' => '0001', 'or_date' => '2026-07-01', 'fund_no' => '03', 'fund_desc' => 'T', 'code' => '622-01', 'nature' => 'SEMINAR', 'descript' => 'LACE', 'amount' => 1500]);
+        OrItem::forceCreate(['office_id' => self::homeOffice(), 'header_id' => $or->id, 'or_no' => '0001', 'or_date' => '2026-07-01', 'fund_no' => '03', 'fund_desc' => 'T', 'code' => '622-01', 'nature' => 'SEMINAR', 'descript' => 'LACE', 'amount' => 1500]);
         OrPayee::forceCreate(['header_id' => $or->id, 'seq' => 2, 'payee_name' => 'SECOND']);
         OrPayee::forceCreate(['header_id' => $or->id, 'seq' => 1, 'payee_name' => 'FIRST']);
         OrPayee::forceCreate(['header_id' => $or->id, 'seq' => 3, 'payee_name' => '  ']);

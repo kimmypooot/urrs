@@ -21,14 +21,15 @@ class DataSyncTest extends TestCase
         parent::setUp();
 
         $this->actingAs(User::factory()->administrator()->create());
+        $this->withSession(['office_view' => self::homeOffice()]); // what it saves is for one office
         Fund::forceCreate(['fund_no' => '01', 'fund_desc' => 'GENERAL', 'fund_acct' => 'A']);
         DB::table('account_codes')->insert(['fund_no' => '01', 'code' => 'AUTH', 'nature' => 'AUTHENTICATION']);
     }
 
     private function receipt(string $no, string $date, float $amt, array $o = []): void
     {
-        $h = OrHeader::forceCreate($o + ['or_no' => $no, 'or_date' => $date, 'or_date_original' => $date, 'payor' => '=SUM(A1)', 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'total' => $amt, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T']);
-        DB::table('or_items')->insert(['header_id' => $h->id, 'or_no' => $no, 'or_date' => $date, 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'code' => 'AUTH', 'nature' => 'AUTHENTICATION', 'descript' => 'D, "q"', 'amount' => $amt]);
+        $h = OrHeader::forceCreate($o + ['office_id' => self::homeOffice(), 'or_no' => $no, 'or_date' => $date, 'or_date_original' => $date, 'payor' => '=SUM(A1)', 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'total' => $amt, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T']);
+        DB::table('or_items')->insert(['office_id' => self::homeOffice(), 'header_id' => $h->id, 'or_no' => $no, 'or_date' => $date, 'fund_no' => '01', 'fund_desc' => 'GENERAL', 'code' => 'AUTH', 'nature' => 'AUTHENTICATION', 'descript' => 'D, "q"', 'amount' => $amt]);
     }
 
     private function csv(string $body): UploadedFile
@@ -50,7 +51,7 @@ class DataSyncTest extends TestCase
         $this->receipt('S-1', '2026-07-05', 100);
         $this->receipt('S-2', '2026-07-06', 50.5, ['is_cancelled' => 1]);
         $this->receipt('S-3', '2026-08-01', 9);
-        DB::table('collection_remarks')->insert(['collection_date' => '2026-07-05', 'fund_no' => '01', 'remarks' => 'busy day', 'created_by' => 'T']);
+        DB::table('collection_remarks')->insert(['office_id' => self::homeOffice(), 'collection_date' => '2026-07-05', 'fund_no' => '01', 'remarks' => 'busy day', 'created_by' => 'T']);
 
         $csv = $this->get('/sync/export?date_from=2026-07-01&date_to=2026-07-31')->assertOk()->streamedContent();
         $this->assertStringContainsString('##SECTION,or_headers,v1', $csv);
@@ -157,7 +158,7 @@ class DataSyncTest extends TestCase
 
     public function test_a_number_outside_every_range_of_the_office_is_added_and_pointed_out(): void
     {
-        DB::table('or_number_ranges')->insert(['range_start' => '0001', 'range_end' => '0099', 'current_no' => '0001', 'is_active' => 1, 'created_by' => 'T', 'source' => 'beginning']);
+        DB::table('or_number_ranges')->insert(['office_id' => self::homeOffice(), 'range_start' => '0001', 'range_end' => '0099', 'current_no' => '0001', 'is_active' => 1, 'created_by' => 'T', 'source' => 'beginning']);
 
         $this->post('/sync/import', ['csv_file' => $this->package([[], [[]]], [['or_no' => '0500'], [[]]])])
             ->assertSessionHas('result', fn ($r) => $r['imported'] === 2 && $r['outsideRanges'] === ['0500']);

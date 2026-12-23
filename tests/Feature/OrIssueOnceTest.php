@@ -32,7 +32,7 @@ class OrIssueOnceTest extends TestCase
 
     private function range(string $end = '0010'): void
     {
-        DB::table('or_number_ranges')->insert(['range_start' => '0001', 'range_end' => $end, 'current_no' => '0001', 'is_active' => 1, 'created_by' => 'T']);
+        DB::table('or_number_ranges')->insert(['office_id' => self::homeOffice(), 'range_start' => '0001', 'range_end' => $end, 'current_no' => '0001', 'is_active' => 1, 'created_by' => 'T']);
     }
 
     /** @return array<string, mixed> */

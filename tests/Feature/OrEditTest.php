@@ -42,10 +42,11 @@ class OrEditTest extends TestCase
     private function receipt(string $orNo = '0001', string $fund = '02'): OrHeader
     {
         $or = OrHeader::forceCreate([
+            'office_id' => self::homeOffice(),
             'or_no' => $orNo, 'or_date' => '2026-07-01', 'or_date_original' => '2026-07-01', 'payor' => 'DOE, JANE',
             'fund_no' => $fund, 'fund_desc' => 'TRUST', 'total' => 100, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T',
         ]);
-        OrItem::create(['header_id' => $or->id, 'or_no' => $orNo, 'or_date' => '2026-07-01', 'fund_no' => $fund, 'fund_desc' => 'T', 'code' => '613-01', 'nature' => 'CERTIFICATION', 'descript' => 'CERTIFICATION (1 copy)', 'amount' => 100]);
+        OrItem::create(['office_id' => self::homeOffice(), 'header_id' => $or->id, 'or_no' => $orNo, 'or_date' => '2026-07-01', 'fund_no' => $fund, 'fund_desc' => 'T', 'code' => '613-01', 'nature' => 'CERTIFICATION', 'descript' => 'CERTIFICATION (1 copy)', 'amount' => 100]);
         OrPayee::create(['header_id' => $or->id, 'seq' => 1, 'payee_name' => 'A']);
 
         return $or;
@@ -180,7 +181,7 @@ class OrEditTest extends TestCase
 
     private function range(string $start, ?string $end, int $active = 1): void
     {
-        DB::table('or_number_ranges')->insert(['range_start' => $start, 'range_end' => $end, 'current_no' => $start, 'is_active' => $active, 'created_by' => 'T']);
+        DB::table('or_number_ranges')->insert(['office_id' => self::homeOffice(), 'range_start' => $start, 'range_end' => $end, 'current_no' => $start, 'is_active' => $active, 'created_by' => 'T']);
     }
 
     public function test_a_changed_number_must_fit_one_of_the_offices_ranges(): void
@@ -220,7 +221,7 @@ class OrEditTest extends TestCase
     public function test_a_number_taken_from_the_recycled_pool_leaves_it(): void
     {
         $this->range('0001', '0050');
-        DB::table('recycled_or_numbers')->insert(['or_no' => '0009', 'recycled_at' => now(), 'recycled_by' => 'T']);
+        DB::table('recycled_or_numbers')->insert(['office_id' => self::homeOffice(), 'or_no' => '0009', 'recycled_at' => now(), 'recycled_by' => 'T']);
 
         $this->save($this->receipt('0001'), ['or_no' => '0009'])->assertSessionHas('status');
         $this->assertDatabaseCount('recycled_or_numbers', 0);

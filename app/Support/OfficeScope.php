@@ -50,6 +50,31 @@ final class OfficeScope
         request()->attributes->set('save_office', $officeId);
     }
 
+    /**
+     * Settles the one office this request works on, where an administrator may keep their own: the office the
+     * page showed (`office_id`), else the one picked in the header, else their own. Everyone else always has
+     * their own. Null when there is none, or the one sent does not exist: then nothing may be saved.
+     */
+    public static function settle(): ?int
+    {
+        if (self::seesAllOffices() && ($id = (int) (request()->input('office_id') ?: self::filterId())) > 0) {
+            if (! DB::table('offices')->where('id', $id)->where('is_deleted', 0)->exists()) {
+                return null;
+            }
+            self::saveFor($id);
+        }
+
+        return self::ownerId();
+    }
+
+    /** Why someone with no office cannot save, and what to do about it. */
+    public static function missing(): string
+    {
+        return self::seesAllOffices()
+            ? 'Choose one office at the top of the page first: this is saved for a single office. Nothing was saved.'
+            : 'Your account is not placed in an office. Ask an administrator to set your unit in IMIS. Nothing was saved.';
+    }
+
     /** The name of the office this request saves for when it is not the person's own, for the audit trail; else null. */
     public static function savingForOther(): ?string
     {

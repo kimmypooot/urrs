@@ -60,16 +60,17 @@ class DashboardTest extends TestCase
         $fund = $over['fund_no'] ?? '01';
         Fund::where('fund_no', $fund)->existsOr(fn () => Fund::forceCreate(['fund_no' => $fund, 'fund_desc' => "FUND {$fund}", 'fund_acct' => 'A']));
         $or = OrHeader::forceCreate($over + [
+            'office_id' => self::homeOffice(),
             'or_no' => $orNo, 'or_date' => $date, 'or_date_original' => $date, 'payor' => "PAYOR {$orNo}", 'fund_no' => $fund, 'fund_desc' => "FUND {$fund}",
             'total' => $amount, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T',
         ]);
-        OrItem::create(['header_id' => $or->id, 'or_no' => $orNo, 'or_date' => $date, 'fund_no' => $fund, 'fund_desc' => "FUND {$fund}", 'code' => '100', 'nature' => 'FEE', 'amount' => $amount, 'is_cancelled' => $over['is_cancelled'] ?? 0]);
+        OrItem::create(['office_id' => self::homeOffice(), 'header_id' => $or->id, 'or_no' => $orNo, 'or_date' => $date, 'fund_no' => $fund, 'fund_desc' => "FUND {$fund}", 'code' => '100', 'nature' => 'FEE', 'amount' => $amount, 'is_cancelled' => $over['is_cancelled'] ?? 0]);
     }
 
     private function deposit(string $collected, float $amount, array $over = []): void
     {
         DB::table('deposit_modes')->insertOrIgnore(['code' => 'CASH', 'label' => 'Cash']);
-        DB::table('collection_deposits')->insert($over + ['collection_date' => $collected, 'fund_no' => '01', 'deposit_date' => $collected, 'mode_code' => 'CASH', 'amount' => $amount, 'created_by' => 'T']);
+        DB::table('collection_deposits')->insert($over + ['office_id' => self::homeOffice(), 'collection_date' => $collected, 'fund_no' => '01', 'deposit_date' => $collected, 'mode_code' => 'CASH', 'amount' => $amount, 'created_by' => 'T']);
     }
 
     private function office(string $name, array $over = []): int

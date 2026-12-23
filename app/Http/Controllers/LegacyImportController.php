@@ -11,6 +11,7 @@ use App\Support\Legacy\LegacyImportRollback;
 use App\Support\Legacy\LegacyImportRules;
 use App\Support\Legacy\LegacyImportService;
 use App\Support\Legacy\PhpZip;
+use App\Support\OfficeScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -54,7 +55,13 @@ class LegacyImportController extends Controller
 
     private function batch(string $id): array
     {
-        return $this->svc()->find((int) $id) ?? abort(404, 'That import batch was not found.');
+        $b = $this->svc()->find((int) $id) ?? abort(404, 'That import batch was not found.');
+        // Whoever works on it, what it checks and saves is its own office's: an administrator may belong to another.
+        if ($b['office_id'] !== null) {
+            OfficeScope::actAs((int) $b['office_id']);
+        }
+
+        return $b;
     }
 
     /** Runs one wizard action on a batch, then returns to its page with the outcome. */
@@ -200,6 +207,9 @@ class LegacyImportController extends Controller
         $request->validate(['source' => ['required', 'file']], ['source.required' => 'Choose the ZIP file of the legacy data folder.', 'source.file' => 'The file did not arrive completely. Try again.']);
         if (! LegacyImportService::ready($this->pdo())) {
             return redirect('/maintenance/legacy-import')->with('error', 'Legacy Data Import is not installed on this database.');
+        }
+        if (OfficeScope::settle() === null) {
+            return redirect('/maintenance/legacy-import')->with('error', OfficeScope::missing());
         }
         $f = $request->file('source');
         set_time_limit(0);

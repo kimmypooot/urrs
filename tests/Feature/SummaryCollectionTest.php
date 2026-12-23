@@ -31,10 +31,11 @@ class SummaryCollectionTest extends TestCase
     private function line(string $orNo, string $fund, string $code, float $amount, ?string $descript = null, string $nature = '', array $over = []): void
     {
         $or = OrHeader::forceCreate($over + [
+            'office_id' => self::homeOffice(),
             'or_no' => $orNo, 'or_date' => '2026-07-01', 'or_date_original' => '2026-07-01', 'payor' => 'P', 'fund_no' => $fund, 'fund_desc' => $fund === '02' ? 'FISCAL AUTONOMY (TRUST) RECEIPT FUND' : 'GENERAL FUND',
             'total' => $amount, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T',
         ]);
-        OrItem::create(['header_id' => $or->id, 'or_no' => $orNo, 'or_date' => '2026-07-01', 'fund_no' => $fund, 'fund_desc' => 'G', 'code' => $code, 'nature' => $nature, 'descript' => $descript, 'amount' => $amount]);
+        OrItem::create(['office_id' => self::homeOffice(), 'header_id' => $or->id, 'or_no' => $orNo, 'or_date' => '2026-07-01', 'fund_no' => $fund, 'fund_desc' => 'G', 'code' => $code, 'nature' => $nature, 'descript' => $descript, 'amount' => $amount]);
     }
 
     private function props(string $q = '?date_from=2026-07-01&date_to=2026-07-31')

@@ -28,6 +28,7 @@ class DcarTest extends TestCase
     private function receipt(string $orNo, string $fund, float $total, array $over = []): void
     {
         OrHeader::forceCreate($over + [
+            'office_id' => self::homeOffice(),
             'or_no' => $orNo, 'or_date' => '2026-07-01', 'or_date_original' => '2026-07-01', 'payor' => 'P', 'fund_no' => $fund, 'fund_desc' => 'X',
             'total' => $total, 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T',
         ]);
@@ -126,9 +127,9 @@ class DcarTest extends TestCase
     public function test_the_pdf_is_built_from_the_count_and_includes_remarks_from_the_database(): void
     {
         $this->day();
-        DB::table('collection_remarks')->insert(['collection_date' => '2026-07-01', 'fund_no' => '01', 'remarks' => 'Holiday notice', 'created_by' => 'T']);
-        DB::table('settings')->updateOrInsert(['setting_key' => 'signatory_prepared_by'], ['setting_value' => 'JUAN DELA CRUZ']);
-        DB::table('signatories')->insert(['signat_name' => 'JUAN DELA CRUZ', 'designation' => 'Cashier']);
+        DB::table('collection_remarks')->insert(['office_id' => self::homeOffice(), 'collection_date' => '2026-07-01', 'fund_no' => '01', 'remarks' => 'Holiday notice', 'created_by' => 'T']);
+        DB::table('settings')->updateOrInsert(['setting_key' => 'signatory_prepared_by@'.self::homeOffice()], ['setting_value' => 'JUAN DELA CRUZ']);
+        DB::table('signatories')->insert(['office_id' => self::homeOffice(), 'signat_name' => 'JUAN DELA CRUZ', 'designation' => 'Cashier']);
 
         $response = $this->actingAs($this->user)->get('/reports/dcar/pdf?'.http_build_query(['date' => '2026-07-01', 'counts' => $this->cashCount()]));
 

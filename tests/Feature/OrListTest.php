@@ -27,6 +27,7 @@ class OrListTest extends TestCase
     private function receipt(string $orNo, string $date, array $attributes = []): OrHeader
     {
         return OrHeader::forceCreate([
+            'office_id' => self::homeOffice(),
             'or_no' => $orNo, 'or_date' => $date, 'or_date_original' => $date, 'payor' => 'DOE, JANE',
             'fund_no' => '03', 'fund_desc' => 'TRAINING', 'total' => 500, 'trans_type' => 1,
             'col_off' => 'X', 'created_by' => 'T', ...$attributes,
@@ -61,7 +62,7 @@ class OrListTest extends TestCase
 
         OrPayee::forceCreate(['header_id' => $byPayee->id, 'seq' => 1, 'payee_name' => 'ZAMORA, ANA']);
         foreach ([[$byFee, 0], [$deletedLine, 1]] as [$or, $deleted]) {
-            OrItem::forceCreate(['header_id' => $or->id, 'or_no' => $or->or_no, 'or_date' => '2026-01-01', 'fund_no' => '03', 'fund_desc' => 'T', 'code' => 'c', 'nature' => 'n', 'descript' => 'Zamora seminar', 'amount' => 1, 'is_deleted' => $deleted]);
+            OrItem::forceCreate(['office_id' => self::homeOffice(), 'header_id' => $or->id, 'or_no' => $or->or_no, 'or_date' => '2026-01-01', 'fund_no' => '03', 'fund_desc' => 'T', 'code' => 'c', 'nature' => 'n', 'descript' => 'Zamora seminar', 'amount' => 1, 'is_deleted' => $deleted]);
         }
 
         $found = collect($this->list('?search=zamora')['receipts']['data'])->pluck('or_no')->sort()->values()->all();
@@ -76,7 +77,7 @@ class OrListTest extends TestCase
         $this->receipt('0003', '2026-05-01', ['fund_no' => '02']);
 
         foreach ([1, 2] as $line) {
-            OrItem::forceCreate(['header_id' => $in->id, 'or_no' => '0001', 'or_date' => '2026-04-06', 'fund_no' => '02', 'fund_desc' => 'T', 'code' => 'c'.$line, 'nature' => 'n', 'descript' => "Evaluation\nfee", 'amount' => 1]);
+            OrItem::forceCreate(['office_id' => self::homeOffice(), 'header_id' => $in->id, 'or_no' => '0001', 'or_date' => '2026-04-06', 'fund_no' => '02', 'fund_desc' => 'T', 'code' => 'c'.$line, 'nature' => 'n', 'descript' => "Evaluation\nfee", 'amount' => 1]);
         }
 
         $data = $this->list('?fund_no=02&date_from=2026-04-01&date_to=2026-04-30')['receipts']['data'];

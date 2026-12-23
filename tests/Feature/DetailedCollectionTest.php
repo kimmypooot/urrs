@@ -29,11 +29,12 @@ class DetailedCollectionTest extends TestCase
     private function receipt(string $orNo, string $date, array $lines, array $over = []): void
     {
         $or = OrHeader::forceCreate($over + [
+            'office_id' => self::homeOffice(),
             'or_no' => $orNo, 'or_date' => $date, 'or_date_original' => $date, 'payor' => 'dela cruz, juan', 'fund_no' => '01', 'fund_desc' => 'X',
             'total' => array_sum(array_column($lines, 1)), 'trans_type' => 1, 'col_off' => 'X', 'created_by' => 'T',
         ]);
         foreach ($lines as [$code, $amount]) {
-            OrItem::create(['header_id' => $or->id, 'or_no' => $orNo, 'or_date' => $date, 'fund_no' => $or->fund_no, 'fund_desc' => 'G', 'code' => $code, 'nature' => 'N', 'amount' => $amount]);
+            OrItem::create(['office_id' => self::homeOffice(), 'header_id' => $or->id, 'or_no' => $orNo, 'or_date' => $date, 'fund_no' => $or->fund_no, 'fund_desc' => 'G', 'code' => $code, 'nature' => 'N', 'amount' => $amount]);
         }
     }
 

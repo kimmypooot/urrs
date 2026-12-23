@@ -120,6 +120,16 @@ class OrService
         }
     }
 
+    /** Why nothing can be issued until an office is settled, or null. A receipt with none would be in no office's reports. */
+    public static function needsOffice(): ?string
+    {
+        return match (true) {
+            OfficeScope::ownerId() !== null => null,
+            OfficeScope::seesAllOffices() => 'Choose the office this receipt is issued for.',
+            default => 'Your account is not placed in an office, so it cannot issue receipts. Ask an administrator to set your unit in IMIS.',
+        };
+    }
+
     /** Whether a form sent twice is recognised: not until the migration has run, nor after restoring a backup from before it. Receipts are issued either way. */
     public static function knowsForms(): bool
     {
@@ -140,6 +150,9 @@ class OrService
     /** @param  array<string, mixed>  $in */
     private function issueNew(array $in, User $by, ?string $form): OrHeader
     {
+        if ($why = self::needsOffice()) {
+            throw new OrRefused($why);
+        }
         $fundNo = (string) $in['fund_no'];
         $fund = Fund::find($fundNo) ?? throw new OrRefused('Invalid fund selected.');
         // Read now, not from what the form showed: a fund removed from the office after the form opened is refused here.

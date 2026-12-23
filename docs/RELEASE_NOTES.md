@@ -49,6 +49,7 @@ URRS now issues receipts for all the CSC field and satellite offices, and for HR
 - **Legacy System Export is separate for each office.** Export History lists only your own office's exports, and only your office can open or download them. Before, any collecting officer could download another office's package.
 - **A receipt is not issued twice when the connection drops.** If no confirmation arrives, URRS says so. Click Issue receipt again on the same form: if the receipt was already saved, URRS opens it instead of making a second one.
 - **OR number ranges are checked more strictly.** A range takes digits only, its end cannot come before its start, and its numbers cannot be on another office's receipts. A range whose numbers are on receipts can no longer be deleted. Two offices adding ranges at the same moment cannot take the same numbers.
+- **Every receipt and OR number range now belongs to an office.** An administrator with no office chooses one before issuing or adding a range. The OR Number Ranges page shows administrators the office chosen at the top. A legacy import is filed under the office it was uploaded for, even when an administrator of another office runs it.
 - Offices cannot be deleted once they have receipts or users, and an office's IMIS code cannot be changed once set. The old "installation office" is gone.
 
 ---
