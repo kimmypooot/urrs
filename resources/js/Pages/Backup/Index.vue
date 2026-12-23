@@ -18,7 +18,7 @@ defineProps({ stats: { type: Array, required: true } });
 
 const form = useForm({ sql_file: null, confirm_text: '', include_users: false });
 const restore = async () => {
-    const ok = await confirm({ title: 'Restore the database?', text: 'Every table in the file replaces the current one. Receipts made since the backup will be lost. This cannot be undone.', tone: 'danger', confirmText: 'Restore' });
+    const ok = await confirm({ title: 'Restore the database?', text: 'Every table in the file replaces the current one. Receipts made since the backup will no longer be here. URRS first makes a backup of the database as it is now, so this can take a minute or more.', tone: 'danger', confirmText: 'Restore' });
     if (ok) form.post('/backup/restore', { forceFormData: true, preserveScroll: true, onSuccess: () => form.reset() });
 };
 const count = (n) => Number(n).toLocaleString('en-PH');
@@ -50,7 +50,7 @@ const count = (n) => Number(n).toLocaleString('en-PH');
     </div>
 
     <Card title="Restore from a backup file" description="Accepts .sql and .sql.gz files made by this system.">
-        <Alert tone="warning" class="mb-4">The file is checked in full before anything changes. A file with any statement the system does not produce itself is refused and nothing is touched. A restore replaces the data, so make a backup first.</Alert>
+        <Alert tone="warning" class="mb-4">The file is checked in full before anything changes. A file with any statement the system does not produce itself is refused and nothing is touched. A restore replaces the data, so URRS first backs up the database as it is now; if that backup cannot be made, nothing is restored.</Alert>
         <form class="max-w-xl space-y-4" @submit.prevent="restore">
             <FormGroup id="sql_file" label="Backup file" :error="form.errors.sql_file">
                 <FileInput id="sql_file" v-model="form.sql_file" accept=".sql,.gz" :invalid="Boolean(form.errors.sql_file)" />

@@ -145,6 +145,70 @@ class BackupTest extends TestCase
         $this->assertDatabaseHas('audit_log', ['event_type' => 'restore']);
     }
 
+    private function restoreFunds(string ...$funds)
+    {
+        $sql = implode('', array_map(fn ($no) => "INSERT INTO `funds` (`fund_no`, `fund_desc`, `fund_acct`) VALUES ('{$no}', 'RESTORED', 'A');\n", $funds));
+
+        return $this->post('/backup/restore', ['sql_file' => $this->upload($sql.str_repeat('-- pad', 30)."\n"), 'confirm_text' => 'RESTORE']);
+    }
+
+    public function test_a_restore_first_makes_a_backup_of_what_it_replaces(): void
+    {
+        $res = $this->restoreFunds('77');
+
+        $job = DB::table('backup_jobs')->sole();
+        $this->assertSame(['manual', 'success'], [$job->trigger_type, $job->generation_status]);
+        $res->assertSessionHas('status', fn ($m) => str_contains($m, $job->filename));
+        $dump = (string) file_get_contents($this->dir.'/'.$job->filename);
+        $this->assertStringNotContainsString("'RESTORED'", $dump);   // taken before, not after
+        $this->assertStringContainsString("O\\'BRIEN", $dump);
+        $this->assertSame($job->filename, json_decode(DB::table('audit_log')->where('event_type', 'restore')->value('new_value'), true)['safety_backup']);
+    }
+
+    public function test_nothing_is_restored_when_the_safety_backup_cannot_be_made(): void
+    {
+        $this->setting('backup_storage_root', str_replace('\\', '/', __FILE__));
+
+        $this->restoreFunds('77')->assertSessionHas('error', fn ($m) => str_contains($m, 'nothing was restored'));
+        $this->assertDatabaseMissing('funds', ['fund_no' => '77']);
+    }
+
+    public function test_the_backup_restored_from_is_not_left_listed_as_running(): void
+    {
+        // As the restored job list has it: the file was written before its own job was finished.
+        DB::table('backup_jobs')->insert(['job_uid' => str_repeat('a', 32), 'trigger_type' => 'month_end', 'cutoff_date' => '2026-11-30', 'generation_status' => 'pending']);
+        $sql = "INSERT INTO `backup_jobs` (`job_uid`, `trigger_type`, `cutoff_date`, `generation_status`) VALUES ('".str_repeat('b', 32)."', 'month_end', '2026-11-30', 'running');\n".str_repeat('-- pad', 30)."\n";
+        $name = 'Full-SQL-Backup-as-of-Nov-30-2026-Month-End.sql';
+
+        $this->post('/backup/restore', ['sql_file' => $this->upload($sql, $name), 'confirm_text' => 'RESTORE'])->assertSessionHas('status');
+
+        $this->assertDatabaseHas('backup_jobs', ['job_uid' => str_repeat('b', 32), 'generation_status' => 'success', 'verification_status' => 'restore_verified', 'filename' => $name, 'sha256' => hash('sha256', $sql)]);
+        $this->assertDatabaseHas('backup_jobs', ['job_uid' => str_repeat('a', 32), 'generation_status' => 'pending']);
+    }
+
+    public function test_a_refused_file_makes_no_backup(): void
+    {
+        $this->post('/backup/restore', ['sql_file' => $this->upload("UPDATE `users` SET role = 'administrator';\n".str_repeat('-- pad', 30)."\n"), 'confirm_text' => 'RESTORE'])->assertSessionHas('error');
+        $this->assertDatabaseCount('backup_jobs', 0);
+    }
+
+    public function test_a_restore_that_fails_names_the_safety_backup_and_is_on_record(): void
+    {
+        $res = $this->restoreFunds('77', '77');   // the second is a duplicate
+
+        $file = DB::table('backup_jobs')->value('filename');
+        $res->assertSessionHas('error', fn ($m) => str_contains($m, 'after 1 statements') && str_contains($m, $file));
+        $this->assertDatabaseHas('audit_log', ['event_type' => 'restore', 'notes' => 'FAILED restore from b.sql']);
+    }
+
+    public function test_a_backup_from_an_older_version_says_the_database_must_be_updated(): void
+    {
+        $this->restoreFunds('77')->assertSessionHas('status', fn ($m) => ! str_contains($m, 'php artisan migrate'));
+
+        DB::table('migrations')->orderByDesc('id')->limit(1)->delete();
+        $this->restoreFunds('78')->assertSessionHas('status', fn ($m) => str_contains($m, 'php artisan migrate'));
+    }
+
     public function test_user_accounts_are_restored_only_when_asked(): void
     {
         $sql = "INSERT INTO `users` (`imis_user_id`, `username`, `name`, `role`) VALUES (999001, 'ghost', 'G', 'collecting-officer');\n".str_repeat('-- pad', 30)."\n";

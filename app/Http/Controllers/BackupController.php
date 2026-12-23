@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditEntry;
+use App\Services\Backup\Backups;
 use App\Services\Backup\SqlDump;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -128,6 +129,15 @@ class BackupController extends Controller
             return back()->with('error', 'Nothing to restore: the file contained no applicable statements.');
         }
 
+        // What is about to be replaced, users included: the way back if this was the wrong file or it stops halfway.
+        set_time_limit(0);
+        $by = $request->user()->username;
+        $safety = (new Backups)->runManual($by, Backups::now());
+        if ($safety === null || $safety->generation_status !== 'success') {
+            return back()->with('error', 'A backup of the current database is made before every restore, and it could not be made, so nothing was restored. '
+                .($safety === null ? 'Another backup is running. Wait for it to finish and try again.' : $safety->error_summary));
+        }
+
         $pdo = DB::connection()->getPdo();
         $done = 0;
         try {
@@ -141,16 +151,56 @@ class BackupController extends Controller
             $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
             Log::error('Restore failed after '.$done.' statements: '.$e->getMessage());
 
-            return back()->with('error', "Restore failed after {$done} statements. The database may be partly restored, because MySQL cannot roll back CREATE or DROP. Restore a known-good backup before continuing.");
+            $this->recordRestore($safety, $name, ['statements_executed' => $done, 'safety_backup' => $safety->filename], $by, 'FAILED restore from '.$name);
+
+            return back()->with('error', "Restore failed after {$done} statements. The database may be partly restored, because MySQL cannot roll back CREATE or DROP. The database as it was before is in {$safety->filename}, in the backup folder {$safety->storage_root}: restore that file before continuing.");
         }
 
-        // Written after the restore, so it survives it.
-        AuditEntry::record('restore', 'database', $name, null, ['statements_executed' => $done, 'user_rows_skipped' => $skipped, 'included_users' => $includeUsers ? 'yes' : 'no'], $request->user()->username, 'Restored from '.$name);
-        $msg = "Database restored from {$name}. {$done} statements executed.";
+        // A backup is written while its own job is still running, so that is how the restored job list has it.
+        // It has just been restored in full: without this it would be listed later as interrupted.
+        rescue(fn () => DB::table('backup_jobs')->where('generation_status', 'running')->update([
+            'generation_status' => 'success', 'verification_status' => 'restore_verified', 'verification_detail' => 'Restored in full.', 'finished_at' => now(),
+            'filename' => mb_substr($name, 0, 120), 'storage_root' => $safety->storage_root, 'file_size' => $file->getSize(), 'sha256' => hash('sha256', $raw),
+        ]));
+        $this->recordRestore($safety, $name, ['statements_executed' => $done, 'user_rows_skipped' => $skipped, 'included_users' => $includeUsers ? 'yes' : 'no', 'safety_backup' => $safety->filename], $by, 'Restored from '.$name);
+        $msg = "Database restored from {$name}. {$done} statements executed. The database as it was before is kept as {$safety->filename}.";
         if ($skipped > 0) {
             $msg .= " {$skipped} user-account statement(s) were skipped because Include user accounts was not selected.";
         }
 
+        if ($this->behind()) {
+            $msg .= ' This backup is from an older version of URRS: the ICT administrator must run "php artisan migrate" on the server before anyone continues.';
+        }
+
         return back()->with('status', $msg);
+    }
+
+    /**
+     * Written after the restore, so it survives it. The restored tables do not know the safety
+     * backup, so its record is put back too, and it stays listed and downloadable. Neither may hide
+     * the outcome of the restore: after a failed one these tables may not even be there.
+     */
+    private function recordRestore(object $safety, string $name, array $detail, string $by, string $notes): void
+    {
+        try {
+            if (! DB::table('backup_jobs')->where('job_uid', $safety->job_uid)->exists()) {
+                DB::table('backup_jobs')->insert(array_diff_key((array) $safety, ['id' => 0]));
+            }
+            AuditEntry::record('restore', 'database', mb_substr($name, 0, 100), null, $detail, $by, mb_substr($notes, 0, 255));
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
+    /** Whether the database now lacks changes this version of URRS makes to it. */
+    private function behind(): bool
+    {
+        try {
+            $made = array_map(fn ($file) => basename($file, '.php'), glob(database_path('migrations/*.php')) ?: []);
+
+            return array_diff($made, DB::table('migrations')->pluck('migration')->all()) !== [];
+        } catch (Throwable) {
+            return true;
+        }
     }
 }
