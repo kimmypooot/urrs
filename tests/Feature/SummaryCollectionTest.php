@@ -97,7 +97,7 @@ class SummaryCollectionTest extends TestCase
     {
         $codes = array_map(fn ($i) => ['code' => "6{$i}-01", 'description' => "Row {$i}", 'amount' => 1.0], range(1, 100));
         $pdf = (new SummaryPdf)->render([
-            'from' => '2026-01-01', 'to' => '2026-01-31', 'funds' => [['fund_no' => '01', 'fund_desc' => 'GENERAL FUND', 'codes' => $codes, 'total' => 100.0]],
+            'agencyName' => 'CSC', 'from' => '2026-01-01', 'to' => '2026-01-31', 'funds' => [['fund_no' => '01', 'fund_desc' => 'GENERAL FUND', 'codes' => $codes, 'total' => 100.0]],
             'preparedName' => 'A', 'preparedDesig' => 'a', 'approvedName' => 'B', 'approvedDesig' => 'b', 'generatedBy' => 'T', 'generatedAt' => 'x',
         ]);
 

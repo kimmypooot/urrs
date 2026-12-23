@@ -53,6 +53,7 @@ URRS now issues receipts for all the CSC field and satellite offices, and for HR
 - **An OR number range needs an ending number, and adding one no longer makes it active.** The range in use goes on issuing until someone activates another. The page shows how many numbers each range has left.
 - **Activating a range asks for confirmation with the details**: the office, both ranges and the numbers left in each. Leaving a range that still has numbers needs a reason. A used-up range is refused, and so is a choice made from an out-of-date page.
 - **Deleting a receipt of a used-up range needs a bonded officer's approval, with remarks.** An officer who approves their own request is recorded as self-approved. The new **Deleted receipts** page, opened from Official Receipts, keeps every deleted receipt viewable with its reason and remarks.
+- **Every report names its office**, or says "All offices": on the page, in the PDF, in the CSV exports and in the file name (for example `DCAR_20260701_LFO-I.pdf`). The Collections and Deposits CSV has a new last column, Office.
 - Offices cannot be deleted once they have receipts or users, and an office's IMIS code cannot be changed once set. The old "installation office" is gone.
 
 ---

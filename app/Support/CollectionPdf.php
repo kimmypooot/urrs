@@ -75,6 +75,7 @@ final class CollectionPdf
             $pdf->Cell($W, 6, 'REPORT OF COLLECTION', 0, 1, 'C');
             $pdf->SetFont('', 8);
             $pdf->Cell($W, 4.5, 'From '.date('F d, Y (l)', strtotime($from)).' to '.date('F d, Y (l)', strtotime($to)), 0, 1, 'C');
+            $pdf->FitFont('', 8, $W, 'Agency : '.$agencyName);
             $pdf->Cell($W, 4, 'Agency : '.$agencyName, 0, 1, 'C');
             $pdf->SetFont('B', 8);
             $pdf->Cell($W, 4, 'Page '.$pageNum.' of '.$numPages, 0, 1, 'R');

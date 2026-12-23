@@ -17,7 +17,7 @@ final class DepositsPdf
      */
     public static function render(array $byFund, array $totals, string $from, string $to, string $agencyName, string $generatedBy, array $sign): string
     {
-        $agencyName = strtoupper($agencyName);
+        $agencyName = mb_strtoupper($agencyName);
         $generatedAt = date('m/d/Y h:i A');
         $preparedName = $sign['prepared']['name'];
         $preparedDesig = $sign['prepared']['designation'];
@@ -228,7 +228,7 @@ final class DepositsPdf
             $pdf->SetLineWidth(0.2);
             $pdf->Ln(2.5);
 
-            $pdf->SetFont('B', 11);
+            $pdf->FitFont('B', 11, $W, $agencyName);
             $pdf->SetTextColor(15, 40, 90);
             $pdf->Cell($W, 6, $agencyName, 0, 1, 'C');
 

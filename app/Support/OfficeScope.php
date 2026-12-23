@@ -188,4 +188,25 @@ final class OfficeScope
 
         return $id === null ? (self::seesAllOffices() ? 'All offices' : '') : (string) Office::where('id', $id)->value('office_name');
     }
+
+    /** The agency line of a report, with the office whose figures it shows, so two offices' reports cannot be mistaken for each other. */
+    public static function agency(string $default = 'CIVIL SERVICE COMMISSION'): string
+    {
+        $agency = DB::table('settings')->where('setting_key', 'agency_name')->value('setting_value') ?: $default;
+
+        return implode(' — ', array_filter([$agency, self::name()]));
+    }
+
+    /** What a report's file name says of its office: "_LFO-I", "_AllOffices", or nothing for an account with none. */
+    public static function fileTag(): string
+    {
+        $id = self::filterId();
+        if ($id === null) {
+            return self::seesAllOffices() ? '_AllOffices' : '';
+        }
+        $office = Office::where('id', $id)->first(['imis_code', 'office_name']);
+        $tag = trim((string) preg_replace('/[^A-Za-z0-9]+/', '-', $office?->imis_code ?: (string) $office?->office_name), '-');
+
+        return $tag === '' ? '' : '_'.$tag;
+    }
 }

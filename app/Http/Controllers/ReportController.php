@@ -101,7 +101,7 @@ class ReportController extends Controller
 
         return response($pdf, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => ($request->has('download') ? 'attachment' : 'inline').'; filename="DCAR_'.str_replace('-', '', $date).'.pdf"',
+            'Content-Disposition' => ($request->has('download') ? 'attachment' : 'inline').'; filename="DCAR_'.str_replace('-', '', $date).OfficeScope::fileTag().'.pdf"',
         ]);
     }
 
@@ -149,11 +149,17 @@ class ReportController extends Controller
 
         return response($pdf, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => ($request->has('download') ? 'attachment' : 'inline').'; filename="DetailedCollection_'.now()->format('Ymd_His').'.pdf"',
+            'Content-Disposition' => ($request->has('download') ? 'attachment' : 'inline').'; filename="DetailedCollection_'.now()->format('Ymd_His').OfficeScope::fileTag().'.pdf"',
         ]);
     }
 
     private function agency(): string
+    {
+        return OfficeScope::agency();
+    }
+
+    /** For the cash book, which prints the office on a line of its own. */
+    private function agencyOnly(): string
     {
         return DB::table('settings')->where('setting_key', 'agency_name')->value('setting_value') ?: 'CIVIL SERVICE COMMISSION';
     }
@@ -190,7 +196,7 @@ class ReportController extends Controller
 
         return response($pdf, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => ($request->has('download') ? 'attachment' : 'inline').'; filename="FundRemittance_'.now()->format('Ymd_His').'.pdf"',
+            'Content-Disposition' => ($request->has('download') ? 'attachment' : 'inline').'; filename="FundRemittance_'.now()->format('Ymd_His').OfficeScope::fileTag().'.pdf"',
         ]);
     }
 
@@ -236,7 +242,7 @@ class ReportController extends Controller
 
         return response($pdf, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => ($request->has('download') ? 'attachment' : 'inline').'; filename="AccountableForms_'.$from.'_to_'.$to.'.pdf"',
+            'Content-Disposition' => ($request->has('download') ? 'attachment' : 'inline').'; filename="AccountableForms_'.$from.'_to_'.$to.OfficeScope::fileTag().'.pdf"',
         ]);
     }
 
@@ -247,6 +253,7 @@ class ReportController extends Controller
         $data = SummaryCollection::for($from, $to);
 
         return Inertia::render('Reports/Summary', [
+            'agency' => $this->agency(),
             'from' => $from, 'to' => $to, 'funds' => $data['funds'], 'grand' => $data['grand'],
             'signatories' => Signatories::forReports(),
             'generated' => ['by' => $request->user()->name, 'at' => now()->format('m/d/Y h:i A')],
@@ -264,7 +271,7 @@ class ReportController extends Controller
 
         $sign = Signatories::forReports();
         $pdf = (new SummaryPdf)->render([
-            'from' => $from, 'to' => $to, 'funds' => $data['funds'],
+            'from' => $from, 'to' => $to, 'funds' => $data['funds'], 'agencyName' => $this->agency(),
             'preparedName' => $sign['prepared']['name'], 'preparedDesig' => $sign['prepared']['designation'],
             'approvedName' => $sign['approved']['name'], 'approvedDesig' => $sign['approved']['designation'],
             'generatedBy' => $request->user()->name, 'generatedAt' => now()->format('m/d/Y h:i A'),
@@ -272,7 +279,7 @@ class ReportController extends Controller
 
         return response($pdf, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => ($request->has('download') ? 'attachment' : 'inline').'; filename="SummaryCollection_'.now()->format('Ymd_His').'.pdf"',
+            'Content-Disposition' => ($request->has('download') ? 'attachment' : 'inline').'; filename="SummaryCollection_'.now()->format('Ymd_His').OfficeScope::fileTag().'.pdf"',
         ]);
     }
 
@@ -304,7 +311,7 @@ class ReportController extends Controller
             'fundOptions' => DB::table('funds')->orderBy('fund_no')->get(['fund_no', 'fund_desc']),
             'book' => CashBook::for($from, $to, $fund),
             'officer' => ['name' => $header['officerName'], 'designation' => $header['officerDesig']], 'officeName' => $header['officeName'],
-            'agency' => $this->agency(),
+            'agency' => $this->agencyOnly(),
             'generated' => ['by' => $request->user()->name, 'at' => now()->format('m/d/Y h:i A')],
         ]);
     }
@@ -319,13 +326,13 @@ class ReportController extends Controller
         }
 
         $pdf = (new CashBookPdf)->render([
-            'from' => $from, 'to' => $to, 'funds' => $funds, 'agencyName' => $this->agency(), 'fundLabel' => $fund ? 'Fund '.$fund : 'All Types of Funds',
+            'from' => $from, 'to' => $to, 'funds' => $funds, 'agencyName' => $this->agencyOnly(), 'fundLabel' => $fund ? 'Fund '.$fund : 'All Types of Funds',
             'generatedBy' => $request->user()->name, 'generatedAt' => now()->format('m/d/Y h:i A'),
         ] + $this->cashBookHeader());
 
         return response($pdf, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => ($request->has('download') ? 'attachment' : 'inline').'; filename="CashBook_'.now()->format('Ymd_His').'.pdf"',
+            'Content-Disposition' => ($request->has('download') ? 'attachment' : 'inline').'; filename="CashBook_'.now()->format('Ymd_His').OfficeScope::fileTag().'.pdf"',
         ]);
     }
 }

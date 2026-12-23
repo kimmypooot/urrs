@@ -63,6 +63,10 @@ final class SummaryPdf
             $pdf->Cell($W, 6.5, 'SUMMARY REPORT OF COLLECTION', 0, 1, 'C');
             $pdf->SetFont('', 9);
             $pdf->Cell($W, 4.5, 'From '.date('F d, Y (l)', strtotime($d['from'])).' to '.date('F d, Y (l)', strtotime($d['to'])), 0, 1, 'C');
+            // On one row with the page number, so no page holds fewer lines than before.
+            $pdf->FitFont('', 9, $W - 50, 'Agency : '.$d['agencyName']);
+            $pdf->Cell($W, 4, 'Agency : '.$d['agencyName'], 0, 0, 'C');
+            $pdf->SetXY(self::LM, $pdf->GetY());
             $pdf->SetFont('B', 9);
             $pdf->Cell($W, 4, 'Page '.$page.' of '.$totalPages, 0, 1, 'R');
             $pdf->Ln(1.5);

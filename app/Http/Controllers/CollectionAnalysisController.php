@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\PaymentMode;
 use App\Services\CollectionAnalysis;
+use App\Support\OfficeScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -22,6 +23,7 @@ class CollectionAnalysisController extends Controller
 
         return Inertia::render('Reports/CollectionAnalysis', [
             'filters' => $f,
+            'officeName' => OfficeScope::name(),
             'presets' => CollectionAnalysis::presets(),
             'dataRange' => CollectionAnalysis::dataRange(),
             'funds' => fn () => DB::table('funds')->orderBy('fund_no')->get(['fund_no', 'fund_desc']),
@@ -40,9 +42,12 @@ class CollectionAnalysisController extends Controller
         $num = fn ($v): string => $v === null ? '' : number_format((float) $v, 2, '.', '');
         $put = fn ($out, array $row) => fputcsv($out, $row, ',', '"', '\\');
 
-        return response()->streamDownload(function () use ($f, $d, $num, $put) {
+        $office = OfficeScope::name();
+
+        return response()->streamDownload(function () use ($f, $d, $num, $put, $office) {
             $out = fopen('php://output', 'w');
             $put($out, ['Collection Analysis']);
+            $put($out, ['Office', $office]);
             $put($out, ['Period', $f['from'].' to '.$f['to']]);
             foreach (['service' => 'Service', 'fund' => 'Fund', 'code' => 'Account code', 'mode' => 'Payment mode'] as $k => $label) {
                 if ($f[$k] !== '') {
@@ -73,6 +78,6 @@ class CollectionAnalysisController extends Controller
                 $put($out, [$t['label'], $t['receipts'], $t['units'] ?? '', $num($t['amount'])]);
             }
             fclose($out);
-        }, 'Collection_Analysis_'.$f['from'].'_to_'.$f['to'].'.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'no-store']);
+        }, 'Collection_Analysis_'.$f['from'].'_to_'.$f['to'].OfficeScope::fileTag().'.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'no-store']);
     }
 }

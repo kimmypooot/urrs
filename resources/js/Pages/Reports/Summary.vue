@@ -21,6 +21,7 @@ const props = defineProps({
     from: { type: String, required: true },
     to: { type: String, required: true },
     funds: { type: Array, required: true },
+    agency: { type: String, required: true },
     grand: { type: Number, required: true },
     signatories: { type: Object, required: true },
     generated: { type: Object, required: true },
@@ -68,7 +69,8 @@ const longDate = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US'
             <div class="text-center">
                 <div class="text-xs italic text-text-muted">REPUBLIC OF THE PHILIPPINES</div>
                 <h2 class="text-lg font-bold">SUMMARY REPORT OF COLLECTION</h2>
-                <div class="mb-3 text-sm">From {{ longDate(from) }} to {{ longDate(to) }}</div>
+                <div class="text-sm">From {{ longDate(from) }} to {{ longDate(to) }}</div>
+                <div class="mb-3 text-sm">Agency : {{ agency }}</div>
             </div>
             <table class="w-full border-collapse text-sm">
                 <thead>

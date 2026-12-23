@@ -373,6 +373,15 @@ class SimplePdf
      * To explicitly switch back to Helvetica on a document that loaded TTF fonts,
      * call SetFont() with the optional $forceHelvetica = true parameter.
      */
+    /** Sets the font at $size, or smaller when $text would not fit in $w: a long office name must not run off the line. */
+    public function FitFont(string $style, float $size, float $w, string $text): void
+    {
+        do {
+            $this->SetFont($style, $size);
+            $size -= 0.5;
+        } while ($size >= 5 && $this->getStringWidth($text) > $w);
+    }
+
     public function SetFont(string $style = '', float $size = 0, bool $forceHelvetica = false): void
     {
         $this->fontStyle = strtoupper(trim($style));

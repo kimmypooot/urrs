@@ -146,14 +146,14 @@ class DepositController extends Controller
 
         $pdf = DepositsPdf::render(
             $byFund, $totals, $from, $to,
-            (string) (DB::table('settings')->where('setting_key', 'agency_name')->value('setting_value') ?: 'CIVIL SERVICE COMMISSION REGIONAL OFFICE VIII'),
+            OfficeScope::agency('CIVIL SERVICE COMMISSION REGIONAL OFFICE VIII'),
             $request->user()->name ?: $request->user()->username,
             Signatories::forReports(),
         );
 
         return response($pdf, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => ($request->has('download') ? 'attachment' : 'inline')."; filename=\"Collections_Deposits_{$from}_to_{$to}.pdf\"",
+            'Content-Disposition' => ($request->has('download') ? 'attachment' : 'inline')."; filename=\"Collections_Deposits_{$from}_to_{$to}".OfficeScope::fileTag().'.pdf"',
         ]);
     }
 
@@ -164,11 +164,12 @@ class DepositController extends Controller
         $byFund = DepositSummary::byFund($from, $to);
         $totals = DepositSummary::totals($byFund ? array_merge(...array_column($byFund, 'rows')) : []);
         $num = fn ($v): string => number_format((float) $v, 2, '.', '');
-        $put = fn ($out, array $row) => fputcsv($out, $row, ',', '"', '\\');
+        $office = self::safe(OfficeScope::name());
+        $put = fn ($out, array $row, ?string $last = null) => fputcsv($out, [...$row, $last ?? $office], ',', '"', '\\'); // every line names the office
 
         return response()->streamDownload(function () use ($byFund, $totals, $num, $put) {
             $out = fopen('php://output', 'w');
-            $put($out, ['Fund', 'Collection Date', 'OR Numbers', 'Total Collections', 'Mode of Deposit', 'Deposit Date', 'Amount Deposited', 'Daily Deposit Variance', 'Status', 'Explanation']);
+            $put($out, ['Fund', 'Collection Date', 'OR Numbers', 'Total Collections', 'Mode of Deposit', 'Deposit Date', 'Amount Deposited', 'Daily Deposit Variance', 'Status', 'Explanation'], 'Office');
             foreach ($byFund as $fund) {
                 $label = $fund['fund_no'].' - '.trim($fund['fund_desc']);
                 foreach ($fund['rows'] as $row) {
@@ -192,7 +193,7 @@ class DepositController extends Controller
             }
             $put($out, ['GRAND TOTAL', '', '', $num($totals['total_collections']), '', '', $num($totals['total_deposits']), $num($totals['overall_variance']), DepositVariance::statusLabel((string) $totals['status']), '']);
             fclose($out);
-        }, 'Collections_Deposits_'.date('Ymd_His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'no-cache']);
+        }, 'Collections_Deposits_'.date('Ymd_His').OfficeScope::fileTag().'.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'no-cache']);
     }
 
     /** @return array{0:string,1:string,2:string} from, to, fund */

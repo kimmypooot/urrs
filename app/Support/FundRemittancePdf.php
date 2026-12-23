@@ -79,8 +79,9 @@ final class FundRemittancePdf
         $pdf->SetFont('I', 8);
         $pdf->SetTextColor(0, 0, 0);
         $pdf->Cell(self::W, 4, 'REPUBLIC OF THE PHILIPPINES', 0, 1, 'C');
-        $pdf->SetFont('B', 12);
-        $pdf->Cell(self::W, 6, strtoupper($this->d['agencyName']), 0, 1, 'C');
+        $agency = mb_strtoupper($this->d['agencyName']);
+        $pdf->FitFont('B', 12, self::W, $agency);
+        $pdf->Cell(self::W, 6, $agency, 0, 1, 'C');
         $pdf->SetFont('B', 10);
         $pdf->Cell(self::W, 5.5, $title, 0, 1, 'C');
         $pdf->SetFont('', 9);

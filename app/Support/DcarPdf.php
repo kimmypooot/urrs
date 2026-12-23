@@ -36,6 +36,7 @@ final class DcarPdf
             $pdf->Cell($W, 6.5, 'DAILY COLLECTION ACCOUNTABILITY REPORT (DCAR)', 0, 1, 'C');
             $pdf->SetFont('', 9);
             $pdf->Cell($W, 4.5, 'Collection Date: '.date('F d, Y (l)', strtotime($date)), 0, 1, 'C');
+            $pdf->FitFont('', 9, $W, 'Agency : '.$agencyName);
             $pdf->Cell($W, 4, 'Agency : '.$agencyName, 0, 1, 'C');
             $pdf->Ln(1.5);
         };

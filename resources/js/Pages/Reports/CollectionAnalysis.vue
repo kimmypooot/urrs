@@ -17,6 +17,7 @@ defineOptions({ layout: AppLayout });
 /** Collection Analysis: totals, requests, copies and the services that account for them. */
 const props = defineProps({
     filters: { type: Object, required: true },
+    officeName: { type: String, default: '' },
     presets: { type: Array, required: true },
     dataRange: { type: Object, required: true },
     funds: { type: Array, default: () => [] },
@@ -107,6 +108,8 @@ watch(() => props.filters, () => (showRows.value = false));
             <Button variant="outline" icon="download" :href="csvUrl" external>Export</Button>
         </template>
     </PageHeader>
+
+    <p v-if="officeName" class="mb-3 text-sm text-text-muted">Office: <strong class="text-text">{{ officeName }}</strong></p>
 
     <Card class="mb-4 print:hidden">
         <div class="mb-3 flex flex-wrap gap-2">
