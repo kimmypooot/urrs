@@ -24,6 +24,7 @@ class CollectionAnalysisController extends Controller
         return Inertia::render('Reports/CollectionAnalysis', [
             'filters' => $f,
             'officeName' => OfficeScope::name(),
+            'byOffice' => OfficeScope::labels() !== null,
             'presets' => CollectionAnalysis::presets(),
             'dataRange' => CollectionAnalysis::dataRange(),
             'funds' => fn () => DB::table('funds')->orderBy('fund_no')->get(['fund_no', 'fund_desc']),

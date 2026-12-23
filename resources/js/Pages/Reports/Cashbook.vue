@@ -26,6 +26,7 @@ const props = defineProps({
     officer: { type: Object, required: true },
     officeName: { type: String, default: '' },
     agency: { type: String, required: true },
+    byOffice: { type: Boolean, default: false },
     generated: { type: Object, required: true },
 });
 
@@ -96,6 +97,7 @@ const longDate = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US'
                         <tr class="bg-surface-muted">
                             <th class="border border-border px-2 py-1">OR Date</th>
                             <th class="border border-border px-2 py-1">OR Number</th>
+                            <th v-if="byOffice" class="border border-border px-2 py-1">Office</th>
                             <th class="border border-border px-2 py-1">Name of Debtor or Creditor</th>
                             <th class="border border-border px-2 py-1">Account Description</th>
                             <th class="border border-border px-2 py-1">{{ f.col_label }} Fund Debit</th>
@@ -107,13 +109,14 @@ const longDate = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US'
                             <tr v-if="r.type === 'item'">
                                 <td class="whitespace-nowrap border border-border px-2 py-0.5">{{ shortDate(r.date) }}</td>
                                 <td class="border border-border px-2 py-0.5">{{ r.or_no }}</td>
+                                <td v-if="byOffice" class="border border-border px-2 py-0.5">{{ r.office }}</td>
                                 <td class="border border-border px-2 py-0.5">{{ r.payor }}</td>
                                 <td class="border border-border px-2 py-0.5">{{ r.desc }}</td>
                                 <td class="border border-border px-2 py-0.5 text-right tabular-nums">{{ r.amount > 0 ? money(r.amount) : '' }}</td>
                                 <td class="border border-border px-2 py-0.5" />
                             </tr>
                             <tr v-else :class="r.type === 'grandtotal' ? 'bg-success-bg font-bold text-success-fg' : 'bg-surface-muted font-semibold italic'">
-                                <td colspan="4" class="border border-border px-2 py-1 text-right">{{ r.desc }}</td>
+                                <td :colspan="byOffice ? 5 : 4" class="border border-border px-2 py-1 text-right">{{ r.desc }}</td>
                                 <td class="border border-border px-2 py-1 text-right tabular-nums">{{ money(r.amount) }}</td>
                                 <td class="border border-border px-2 py-1" />
                             </tr>

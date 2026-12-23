@@ -16,7 +16,7 @@ final class Signatories
     /** @return array{prepared:array{name:string,designation:string},approved:array{name:string,designation:string}} */
     public static function forReports(): array
     {
-        $settings = DB::table('settings')->whereIn('setting_key', [OfficeScope::settingKey('signatory_prepared_by'), OfficeScope::settingKey('signatory_approved_by')])->pluck('setting_value', 'setting_key');
+        $settings = DB::table('settings')->whereIn('setting_key', [self::settingKey('signatory_prepared_by'), self::settingKey('signatory_approved_by')])->pluck('setting_value', 'setting_key');
         $designations = self::listed()->mapWithKeys(fn ($d, $n) => [trim($n) => $d]);
 
         $one = function (string $key, string $param) use ($settings, $designations) {
@@ -30,9 +30,9 @@ final class Signatories
         $head = OfficeScope::table('signatories')->where('is_active', 1)->where('is_head', 1)->first(['signat_name', 'designation']);
         $approved = $head
             ? ['name' => trim($head->signat_name), 'designation' => (string) $head->designation]
-            : $one(OfficeScope::settingKey('signatory_approved_by'), '');
+            : $one(self::settingKey('signatory_approved_by'), '');
 
-        return ['prepared' => $one(OfficeScope::settingKey('signatory_prepared_by'), 'prepared_by'), 'approved' => $approved];
+        return ['prepared' => $one(self::settingKey('signatory_prepared_by'), 'prepared_by'), 'approved' => $approved];
     }
 
     /** For the pickers on the report pages: everyone offered, and who is chosen now.
@@ -48,6 +48,12 @@ final class Signatories
             'selected' => ['prepared_by' => $now['prepared']['name']],
             'approved' => ['name' => $now['approved']['name'], 'designation' => $now['approved']['designation']],
         ];
+    }
+
+    /** The setting of the office whose report it is; with all offices shown, of the person's own. */
+    private static function settingKey(string $key): string
+    {
+        return ($id = OfficeScope::filterId()) ? $key.'@'.$id : OfficeScope::settingKey($key);
     }
 
     /** @return Collection<string, string> designation by name */

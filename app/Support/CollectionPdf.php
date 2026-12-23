@@ -28,7 +28,7 @@ final class CollectionPdf
     }
 
     /** Page geometry from the funds (columns) and rows: widths in mm, and the rows each page carries. */
-    private static function layout(array $funds, array $rows): array
+    private static function layout(array $funds, array $rows, bool $byOffice): array
     {
         $lm = 12.7;
         $tm = 25.4;
@@ -38,12 +38,13 @@ final class CollectionPdf
         $wTotal = 22;
         $wCode = 16;
         $wFund = $funds ? 24 : 30;
-        $wPayee = $W - ($wDate + $wOrno + $wTotal + $wCode) - $wFund * count($funds);
+        $wOffice = $byOffice ? 12 : 0;   // taken from the payee, the widest column
+        $wPayee = $W - ($wDate + $wOrno + $wOffice + $wTotal + $wCode) - $wFund * count($funds);
         $h = 4.5;
         $hh = self::headerRowHeight($funds, $wFund, 9);
         $perPage = 28 - (int) ceil(($hh - 9) / $h);
 
-        return [$W, $lm, $tm, $lm + $W, $h, $hh, $wDate, $wOrno, $wTotal, $wCode, $wFund, $wPayee, array_chunk($rows, $perPage)];
+        return [$W, $lm, $tm, $lm + $W, $h, $hh, $wDate, $wOrno, $wTotal, $wCode, $wFund, $wPayee, $wOffice, array_chunk($rows, $perPage)];
     }
 
     /**
@@ -54,7 +55,7 @@ final class CollectionPdf
         // The certification can need pages of its own, known only once it is laid out: lay out again with the real total.
         [$pdf, $pages] = $this->build($d);
 
-        return $pages === count(self::layout($d['funds'], $d['rows'])[12]) ? $pdf : $this->build($d, $pages)[0];
+        return $pages === count(self::layout($d['funds'], $d['rows'], $d['byOffice'] ?? false)[13]) ? $pdf : $this->build($d, $pages)[0];
     }
 
     /**
@@ -65,7 +66,7 @@ final class CollectionPdf
     {
         extract($d, EXTR_SKIP);
 
-        [$W, $lm, $tm, $rm, $h, $hh, $wDate, $wOrno, $wTotal, $wCode, $wFund, $wPayee, $pages] = self::layout($funds, $rows);
+        [$W, $lm, $tm, $rm, $h, $hh, $wDate, $wOrno, $wTotal, $wCode, $wFund, $wPayee, $wOffice, $pages] = self::layout($funds, $rows, $d['byOffice'] ?? false);
         $numPages = count($pages);
         $totalPages ??= $numPages;
         $pageNo = 0;
@@ -124,6 +125,9 @@ final class CollectionPdf
 Date', 1, 'C', true);
             $pdf->HeaderCell($wOrno, $hh, 'OR
 Number', 1, 'C', true);
+            if ($wOffice) {
+                $pdf->HeaderCell($wOffice, $hh, 'Office', 1, 'C', true);
+            }
             $pdf->HeaderCell($wPayee, $hh, 'Payee', 1, 'C', true);
             $pdf->HeaderCell($wTotal, $hh, 'Total
 Amount', 1, 'C', true);
@@ -150,6 +154,9 @@ Code', 1, 'C', true);
                 );
                 $pdf->WrapCell($wDate, $rh, $row['date'], true, 'L');
                 $pdf->WrapCell($wOrno, $rh, $row['or_no'], true, 'L');
+                if ($wOffice) {
+                    $pdf->WrapCell($wOffice, $rh, mb_substr($row['office'], 0, 7), true, 'L');   // one line: every page holds a set number of rows
+                }
                 $pdf->WrapCell($wPayee, $rh, $row['payor'], true, 'L');
                 $pdf->WrapCell($wTotal, $rh,
                     $row['total'] !== null ? number_format($row['total'], 2) : '',
@@ -169,7 +176,7 @@ Code', 1, 'C', true);
             // Page subtotal
             $pdf->SetFont('BI', 7.5);
             $pdf->SetFillColor(235, 235, 235);
-            $colW = $wDate + $wOrno + $wPayee + $wTotal;
+            $colW = $wDate + $wOrno + $wOffice + $wPayee + $wTotal;
             $pdf->WrapCell($colW, $h, 'Total for this page', true, 'R', true);
             $pdf->WrapCell($wCode, $h, '', true, 'L', true);
             foreach ($funds as $f) {

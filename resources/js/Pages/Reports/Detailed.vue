@@ -24,6 +24,7 @@ const props = defineProps({
     funds: { type: Array, required: true },
     rows: { type: Array, required: true },
     grand: { type: Object, required: true },
+    byOffice: { type: Boolean, default: false },
     agency: { type: String, required: true },
     generated: { type: Object, required: true },
 });
@@ -80,6 +81,7 @@ const longDate = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US'
                     <tr class="bg-surface-muted">
                         <th class="border border-border px-2 py-1">OR Date</th>
                         <th class="border border-border px-2 py-1">OR Number</th>
+                        <th v-if="byOffice" class="border border-border px-2 py-1">Office</th>
                         <th class="border border-border px-2 py-1">Payee</th>
                         <th class="border border-border px-2 py-1">Total Amount</th>
                         <th class="border border-border px-2 py-1">Account Code</th>
@@ -90,6 +92,7 @@ const longDate = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US'
                     <tr v-for="(r, i) in rows" :key="i">
                         <td class="whitespace-nowrap border border-border px-2 py-0.5">{{ dayLabel(r.date) }}</td>
                         <td class="border border-border px-2 py-0.5">{{ r.or_no }}</td>
+                        <td v-if="byOffice" class="border border-border px-2 py-0.5">{{ r.office }}</td>
                         <td class="border border-border px-2 py-0.5">{{ r.payor }}</td>
                         <td class="border border-border px-2 py-0.5 text-right tabular-nums">{{ r.total !== null ? money(r.total) : '' }}</td>
                         <td class="border border-border px-2 py-0.5 text-center">{{ r.code }}</td>
@@ -100,7 +103,7 @@ const longDate = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US'
                 </tbody>
                 <tfoot>
                     <tr class="bg-surface-muted font-bold">
-                        <td colspan="4" class="border border-border px-2 py-1 text-right">Grand Total</td>
+                        <td :colspan="byOffice ? 5 : 4" class="border border-border px-2 py-1 text-right">Grand Total</td>
                         <td class="border border-border" />
                         <td v-for="f in funds" :key="f.fund_no" class="border border-border px-2 py-1 text-right tabular-nums">{{ grand[f.fund_no] > 0 ? money(grand[f.fund_no]) : '' }}</td>
                     </tr>

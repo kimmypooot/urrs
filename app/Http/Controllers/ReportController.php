@@ -122,7 +122,7 @@ class ReportController extends Controller
 
         return Inertia::render('Reports/Detailed', [
             'from' => $from, 'to' => $to, 'searched' => $request->hasAny(['date_from', 'date_to']),
-            'funds' => $data['funds'], 'rows' => $data['rows'], 'grand' => $data['grand'],
+            'funds' => $data['funds'], 'rows' => $data['rows'], 'grand' => $data['grand'], 'byOffice' => $data['by_office'],
             'agency' => $this->agency(),
             'generated' => ['by' => $request->user()->name, 'at' => now()->format('m/d/Y h:i A')],
         ]);
@@ -139,7 +139,7 @@ class ReportController extends Controller
 
         $sign = Signatories::forReports();
         $pdf = (new CollectionPdf)->render([
-            'from' => $from, 'to' => $to, 'funds' => $data['funds'], 'grandByFund' => $data['grand'], 'orRanges' => $data['or_ranges'],
+            'from' => $from, 'to' => $to, 'funds' => $data['funds'], 'grandByFund' => $data['grand'], 'orRanges' => $data['or_ranges'], 'byOffice' => $data['by_office'],
             'rows' => array_map(fn ($r) => ['date' => $r['date'] ? date('M. j, Y', strtotime($r['date'])) : ''] + $r, $data['rows']),
             'agencyName' => $this->agency(),
             'preparedName' => $sign['prepared']['name'], 'preparedDesig' => $sign['prepared']['designation'],
@@ -209,7 +209,7 @@ class ReportController extends Controller
         return Inertia::render('Reports/Raaf', [
             'from' => $from, 'to' => $to, 'saved' => $saved !== null,
             'booklets' => Raaf::booklets($from, $to), 'summary' => Raaf::summary($from, $to),
-            'signatories' => OfficeScope::own('signatories')->orderBy('signat_name')->get(['id', 'signat_name', 'designation']),
+            'signatories' => OfficeScope::table('signatories')->orderBy('signat_name')->get(['id', 'signat_name', 'designation']),
             'form' => ['director_id' => $saved->director_id ?? null, 'preparer_id' => $saved->preparer_id ?? null, 'remarks' => $saved->remarks ?? ''],
             'agency' => $this->agency(),
         ]);
@@ -309,7 +309,7 @@ class ReportController extends Controller
         return Inertia::render('Reports/Cashbook', [
             'from' => $from, 'to' => $to, 'fundNo' => $fund ?? '',
             'fundOptions' => DB::table('funds')->orderBy('fund_no')->get(['fund_no', 'fund_desc']),
-            'book' => CashBook::for($from, $to, $fund),
+            'book' => CashBook::for($from, $to, $fund), 'byOffice' => OfficeScope::labels() !== null,
             'officer' => ['name' => $header['officerName'], 'designation' => $header['officerDesig']], 'officeName' => $header['officeName'],
             'agency' => $this->agencyOnly(),
             'generated' => ['by' => $request->user()->name, 'at' => now()->format('m/d/Y h:i A')],
@@ -326,7 +326,7 @@ class ReportController extends Controller
         }
 
         $pdf = (new CashBookPdf)->render([
-            'from' => $from, 'to' => $to, 'funds' => $funds, 'agencyName' => $this->agencyOnly(), 'fundLabel' => $fund ? 'Fund '.$fund : 'All Types of Funds',
+            'from' => $from, 'to' => $to, 'funds' => $funds, 'byOffice' => OfficeScope::labels() !== null, 'agencyName' => $this->agencyOnly(), 'fundLabel' => $fund ? 'Fund '.$fund : 'All Types of Funds',
             'generatedBy' => $request->user()->name, 'generatedAt' => now()->format('m/d/Y h:i A'),
         ] + $this->cashBookHeader());
 

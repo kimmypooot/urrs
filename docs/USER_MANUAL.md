@@ -582,6 +582,8 @@ The Official Cashbook displays a formal chronological record of all collections 
 
 The DCAR is the official daily collection reconciliation tool. It compares what the collecting officer physically has on hand against what URRS recorded for a chosen day, fund by fund, and reports whether each fund and the day overall is BALANCED, OVER, or SHORT. All funds with collections that day are reconciled on one screen.
 
+**For administrators and Regional Viewers.** The DCAR and the Accountable Forms report (RAAF) are made by each office for itself; there is no combined one for the region. While all offices are shown, these two pages ask you to choose an office first.
+
 1. Open Reports, then Accountability (DCAR). The Collection Date defaults to today; change it to review any past day. The screen automatically lists every fund that had collections on that date.
 
 2. Summary card at the top of the page: a large, color-coded panel shows Total Collections Recorded, Total Counted, the Difference, and the overall accountability status. You can tell at a glance whether the day balances without scrolling.

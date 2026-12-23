@@ -22,10 +22,11 @@ final class CashBook
             ->where('h.is_deleted', 0)->where('h.is_cancelled', 0)->whereBetween('h.or_date', [$from, $to])
             ->when($fundNo, fn ($q) => $q->where('h.fund_no', $fundNo))
             ->orderBy('h.fund_no')->orderBy('h.or_date')->orderBy('h.or_no')->orderBy('i.id')
-            ->get(['h.id', 'h.or_date', 'h.or_no', 'h.payor', 'h.fund_no', 'h.fund_desc', 'i.nature', 'i.descript', 'i.amount', 'ac.nature as catalogue']);
+            ->get(['h.id', 'h.office_id', 'h.or_date', 'h.or_no', 'h.payor', 'h.fund_no', 'h.fund_desc', 'i.nature', 'i.descript', 'i.amount', 'ac.nature as catalogue']);
 
         $label = 'GRAND TOTAL for the period '.date('F j', strtotime($from)).' to '.date('F j, Y', strtotime($to)).' :';
         $funds = [];
+        $offices = OfficeScope::labels();
 
         foreach ($lines->groupBy(fn ($l) => (string) $l->fund_no) as $fundKey => $fundLines) {
             $desc = DetailedCollection::fundName((string) $fundLines[0]->fund_desc);
@@ -40,6 +41,7 @@ final class CashBook
                     foreach ($receipt as $line) {
                         $rows[] = [
                             'type' => 'item', 'date' => $dayShown ? '' : $date, 'or_no' => $orShown ? '' : $line->or_no,
+                            'office' => $orShown ? '' : ($offices[$line->office_id] ?? ''),
                             'payor' => $orShown ? '' : mb_strtoupper($line->payor),
                             'desc' => AccountDescription::forItem(['descript' => $line->descript, 'nature' => $line->nature, 'catalogue' => $line->catalogue]),
                             'amount' => (float) $line->amount,

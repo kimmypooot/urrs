@@ -18,6 +18,7 @@ defineOptions({ layout: AppLayout });
 const props = defineProps({
     filters: { type: Object, required: true },
     officeName: { type: String, default: '' },
+    byOffice: { type: Boolean, default: false },
     presets: { type: Array, required: true },
     dataRange: { type: Object, required: true },
     funds: { type: Array, default: () => [] },
@@ -225,12 +226,12 @@ watch(() => props.filters, () => (showRows.value = false));
                 <template v-else>
                     <div class="overflow-x-auto">
                         <table class="w-full text-sm">
-                            <thead><tr class="border-b border-border text-left text-xs uppercase text-text-muted"><th class="p-2">OR No.</th><th class="p-2">Date</th><th class="p-2">Payor</th><th class="p-2">Service</th><th class="p-2">As recorded</th><th class="p-2">Fund</th><th class="p-2">Mode</th><th class="p-2 text-right">Copies</th><th class="p-2 text-right">Amount</th></tr></thead>
+                            <thead><tr class="border-b border-border text-left text-xs uppercase text-text-muted"><th class="p-2">OR No.</th><th v-if="byOffice" class="p-2">Office</th><th class="p-2">Date</th><th class="p-2">Payor</th><th class="p-2">Service</th><th class="p-2">As recorded</th><th class="p-2">Fund</th><th class="p-2">Mode</th><th class="p-2 text-right">Copies</th><th class="p-2 text-right">Amount</th></tr></thead>
                             <tbody>
                                 <tr v-for="(r, i) in rows.data" :key="i" class="border-b border-border/50">
-                                    <td class="p-2"><a :href="`/or?search=${r.or_no}`" class="text-link">{{ r.or_no }}</a></td><td class="p-2">{{ r.or_date }}</td><td class="p-2">{{ r.payor }}</td><td class="p-2">{{ r.service }}</td><td class="p-2 text-text-muted">{{ r.descript_raw }}</td><td class="p-2">{{ r.fund_no }}</td><td class="p-2">{{ r.mode }}</td><td class="p-2 text-right">{{ r.units === null ? '—' : count(r.units) }}</td><td class="p-2 text-right">{{ money(r.amount) }}</td>
+                                    <td class="p-2"><a :href="`/or?search=${r.or_no}`" class="text-link">{{ r.or_no }}</a></td><td v-if="byOffice" class="p-2">{{ r.office }}</td><td class="p-2">{{ r.or_date }}</td><td class="p-2">{{ r.payor }}</td><td class="p-2">{{ r.service }}</td><td class="p-2 text-text-muted">{{ r.descript_raw }}</td><td class="p-2">{{ r.fund_no }}</td><td class="p-2">{{ r.mode }}</td><td class="p-2 text-right">{{ r.units === null ? '—' : count(r.units) }}</td><td class="p-2 text-right">{{ money(r.amount) }}</td>
                                 </tr>
-                                <tr v-if="!rows.data.length"><td colspan="9" class="p-3 text-center text-text-muted">No transactions for these filters.</td></tr>
+                                <tr v-if="!rows.data.length"><td :colspan="byOffice ? 10 : 9" class="p-3 text-center text-text-muted">No transactions for these filters.</td></tr>
                             </tbody>
                         </table>
                     </div>

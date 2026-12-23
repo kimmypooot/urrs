@@ -194,15 +194,18 @@ final class CollectionAnalysis
         $params[] = self::PAGE_SIZE;
         $params[] = (max(1, $page) - 1) * self::PAGE_SIZE;
 
-        return array_map(function ($r) {
+        $offices = OfficeScope::labels();
+
+        return array_map(function ($r) use ($offices) {
             $r = (array) $r;
+            $r['office'] = $offices[$r['office_id']] ?? '';
             $r['mode'] = PaymentMode::tryFrom((int) $r['trans_type'])?->shortLabel() ?? 'Type '.$r['trans_type'];
             $r['units'] = $r['units'] === null ? null : (float) $r['units'];
             $r['amount'] = (float) $r['amount'];
 
             return $r;
         }, DB::select(
-            'SELECT h.or_no, h.or_date, h.payor, h.fund_no, h.trans_type, i.code, '.self::service().' AS service,
+            'SELECT h.office_id, h.or_no, h.or_date, h.payor, h.fund_no, h.trans_type, i.code, '.self::service().' AS service,
                     '.self::SERVICE_RAW.' AS descript_raw, i.amount, '.self::UNITS.' AS units '
             .self::BASE.$where.' ORDER BY h.or_date DESC, h.or_no DESC, i.id LIMIT ? OFFSET ?',
             $params

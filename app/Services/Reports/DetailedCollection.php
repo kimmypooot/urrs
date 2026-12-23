@@ -15,9 +15,10 @@ final class DetailedCollection
 {
     /**
      * Rows are one per receipt line. The first line of a receipt carries its
-     * date, OR number, payor and total; the rest leave them out, as printed.
+     * date, OR number, payor and total (and its office, when all offices are
+     * listed); the rest leave them out, as printed.
      *
-     * @return array{funds:list<array{fund_no:string,fund_desc:string}>,rows:list<array>,grand:array<string,float>,or_ranges:array}
+     * @return array{funds:list<array{fund_no:string,fund_desc:string}>,rows:list<array>,grand:array<string,float>,or_ranges:array,by_office:bool}
      */
     public static function for(string $from, string $to): array
     {
@@ -28,11 +29,12 @@ final class DetailedCollection
         $rows = [];
         $orNos = [];
         $previous = null;
+        $offices = OfficeScope::labels();
 
         $lines = OfficeScope::table('or_headers as h')->join('or_items as i', 'i.header_id', '=', 'h.id')
             ->where('h.is_deleted', 0)->where('h.is_cancelled', 0)->whereBetween('h.or_date', [$from, $to])
-            ->orderBy('h.or_date')->orderBy('h.or_no')->orderBy('i.id')
-            ->get(['h.id', 'h.or_date', 'h.or_no', 'h.payor', 'h.total', 'h.fund_no', 'i.code', 'i.amount']);
+            ->orderBy('h.or_date')->orderBy('h.or_no')->orderBy('h.id')->orderBy('i.id')
+            ->get(['h.id', 'h.office_id', 'h.or_date', 'h.or_no', 'h.payor', 'h.total', 'h.fund_no', 'i.code', 'i.amount']);
 
         foreach ($lines as $line) {
             $first = $line->id !== $previous;
@@ -40,6 +42,7 @@ final class DetailedCollection
             $fundNo = (string) $line->fund_no;
             $rows[] = [
                 'date' => $first ? $line->or_date : '', 'or_no' => $first ? $line->or_no : '',
+                'office' => $first ? ($offices[$line->office_id] ?? '') : '',
                 'payor' => $first ? mb_strtoupper($line->payor) : '', 'total' => $first ? (float) $line->total : null,
                 'fund_no' => $fundNo, 'code' => (string) $line->code, 'amount' => (float) $line->amount,
             ];
@@ -47,7 +50,7 @@ final class DetailedCollection
             $previous = $line->id;
         }
 
-        return ['funds' => $funds, 'rows' => $rows, 'grand' => $grand, 'or_ranges' => OrNumberRanges::group($orNos)];
+        return ['funds' => $funds, 'rows' => $rows, 'grand' => $grand, 'or_ranges' => OrNumberRanges::group($orNos), 'by_office' => $offices !== null];
     }
 
     /** The long trust fund name does not fit a column. */

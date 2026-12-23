@@ -30,6 +30,7 @@ use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ReportIndexController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Middleware\SaveToOneOffice;
+use App\Http\Middleware\ShowOneOffice;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/dashboard')->name('home');
@@ -49,9 +50,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/session/heartbeat', SessionHeartbeatController::class)->middleware('throttle:30,1')->name('session.heartbeat');
 
     Route::get('/reports/daily', [ReportController::class, 'daily'])->middleware(['can:reports.daily', 'cache.headers:no_store;private'])->name('reports.daily');
-    Route::get('/reports/dcar', [ReportController::class, 'dcar'])->middleware(['can:reports.dcar', 'cache.headers:no_store;private'])->name('reports.dcar');
+    Route::get('/reports/dcar', [ReportController::class, 'dcar'])->middleware(['can:reports.dcar', 'cache.headers:no_store;private', ShowOneOffice::class.':reports.dcar,Accountability (DCAR)'])->name('reports.dcar');
     Route::post('/reports/dcar', [ReportController::class, 'dcarSave'])->middleware(['can:reports.dcar', 'can:reports.save', SaveToOneOffice::class])->name('reports.dcar.save');
-    Route::get('/reports/dcar/pdf', [ReportController::class, 'dcarPdf'])->middleware(['can:reports.dcar', 'cache.headers:no_store;private'])->name('reports.dcar.pdf');
+    Route::get('/reports/dcar/pdf', [ReportController::class, 'dcarPdf'])->middleware(['can:reports.dcar', 'cache.headers:no_store;private', ShowOneOffice::class.':reports.dcar,Accountability (DCAR)'])->name('reports.dcar.pdf');
     Route::get('/reports/collection', [ReportController::class, 'detailed'])->middleware(['can:reports.detailed', 'cache.headers:no_store;private'])->name('reports.collection');
     Route::get('/reports/collection/pdf', [ReportController::class, 'detailedPdf'])->middleware(['can:reports.detailed', 'cache.headers:no_store;private'])->name('reports.collection.pdf');
     Route::get('/reports/summary', [ReportController::class, 'summary'])->middleware(['can:reports.summary', 'cache.headers:no_store;private'])->name('reports.summary');
@@ -65,9 +66,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/reports/cashbook/pdf', [ReportController::class, 'cashbookPdf'])->middleware(['can:reports.analysis', 'cache.headers:no_store;private'])->name('reports.cashbook.pdf');
     Route::get('/reports/fund-remittance', [ReportController::class, 'fundRemittance'])->middleware(['can:reports.fund-remittance', 'cache.headers:no_store;private'])->name('reports.fund-remittance');
     Route::get('/reports/fund-remittance/pdf', [ReportController::class, 'fundRemittancePdf'])->middleware(['can:reports.fund-remittance', 'cache.headers:no_store;private'])->name('reports.fund-remittance.pdf');
-    Route::get('/reports/raaf', [ReportController::class, 'raaf'])->middleware(['can:reports.raaf', 'cache.headers:no_store;private'])->name('reports.raaf');
+    Route::get('/reports/raaf', [ReportController::class, 'raaf'])->middleware(['can:reports.raaf', 'cache.headers:no_store;private', ShowOneOffice::class.':reports.raaf,Accountable Forms (RAAF)'])->name('reports.raaf');
     Route::post('/reports/raaf', [ReportController::class, 'raafSave'])->middleware(['can:reports.raaf', 'can:reports.save', SaveToOneOffice::class])->name('reports.raaf.save');
-    Route::get('/reports/raaf/pdf', [ReportController::class, 'raafPdf'])->middleware(['can:reports.raaf', 'cache.headers:no_store;private'])->name('reports.raaf.pdf');
+    Route::get('/reports/raaf/pdf', [ReportController::class, 'raafPdf'])->middleware(['can:reports.raaf', 'cache.headers:no_store;private', ShowOneOffice::class.':reports.raaf,Accountable Forms (RAAF)'])->name('reports.raaf.pdf');
 
     Route::get('/or', [OrController::class, 'index'])->middleware('can:or.issue')->name('or.index');
     Route::get('/or/{or}', [OrController::class, 'show'])->whereNumber('or')->middleware(['can:or.issue', 'cache.headers:no_store;private'])->name('or.show');

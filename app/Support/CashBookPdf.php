@@ -18,11 +18,20 @@ final class CashBookPdf
 
     private const COLS = [20, 16, 48, 57, 22, 22];
 
+    /** The same with an office column (W_OFFICE) after the OR number, for a book that lists all offices. */
+    private const COLS_BY_OFFICE = [20, 16, 42, 50, 22, 22];
+
+    private const W_OFFICE = 13;
+
+    private bool $byOffice = false;
+
     private const H = 5.0;
 
-    /** @param array{from:string,to:string,funds:array,agencyName:string,officerName:string,officerDesig:string,officeName:string,fundLabel:string,generatedBy:string,generatedAt:string} $d */
+    /** @param array{from:string,to:string,funds:array,agencyName:string,officerName:string,officerDesig:string,officeName:string,byOffice?:bool,fundLabel:string,generatedBy:string,generatedAt:string} $d */
     public function render(array $d): string
     {
+        $this->byOffice = $d['byOffice'] ?? false;
+
         // "Page n of N" is printed on every page, so count first, then print.
         [, $pages] = $this->build($d, 0);
 
@@ -49,11 +58,18 @@ final class CashBookPdf
         return [$pdf, $pageNo];
     }
 
+    /** @return list<int> */
+    private function cols(): array
+    {
+        return $this->byOffice ? self::COLS_BY_OFFICE : self::COLS;
+    }
+
     /** Row height as drawn, by row type. */
     private function height(SimplePdf $pdf, array $row): float
     {
-        [$w0, , $w2, $w3] = self::COLS;
-        $sum = $w0 + self::COLS[1] + $w2 + $w3;
+        [$w0, $w1, $w2, $w3] = $this->cols();
+        $wOffice = $this->byOffice ? self::W_OFFICE : 0;
+        $sum = $w0 + $w1 + $wOffice + $w2 + $w3;
 
         if ($row['type'] === 'grandtotal') {
             $pdf->SetFont('B', 8.5);
@@ -67,7 +83,7 @@ final class CashBookPdf
 
         $date = $row['date'] ? date('M. j, Y', strtotime($row['date'])) : '';
 
-        return max(self::H, $pdf->cellHeight($date, $w0, self::H), $pdf->cellHeight($row['payor'], $w2, self::H), $pdf->cellHeight($row['desc'], $w3, self::H));
+        return max(self::H, $pdf->cellHeight($date, $w0, self::H), $pdf->cellHeight($row['payor'], $w2, self::H), $pdf->cellHeight($row['desc'], $w3, self::H), $wOffice ? $pdf->cellHeight($row['office'], $wOffice, self::H) : 0);
     }
 
     /** Draws one page; returns the rows that did not fit above the footer. */
@@ -75,7 +91,8 @@ final class CashBookPdf
     {
         $rest = null;
         $W = self::W;
-        $w = self::COLS;
+        $w = $this->cols();
+        $wOffice = $this->byOffice ? self::W_OFFICE : 0;
         $h = self::H;
         $lm = 12.7;
         $rm = 197.3;
@@ -126,6 +143,9 @@ final class CashBookPdf
         $hh = 9;
         $pdf->HeaderCell($w[0], $hh, "OR\nDate", 1, 'C', true);
         $pdf->HeaderCell($w[1], $hh, "OR\nNumber", 1, 'C', true);
+        if ($wOffice) {
+            $pdf->HeaderCell($wOffice, $hh, 'Office', 1, 'C', true);
+        }
         $pdf->HeaderCell($w[2], $hh, "Name of Debtor\nor Creditor", 1, 'C', true);
         $pdf->HeaderCell($w[3], $hh, "Account\nDescription", 1, 'C', true);
         $pdf->HeaderCell($w[4], $hh, $col."\nFund Debit", 1, 'C', true);
@@ -135,7 +155,7 @@ final class CashBookPdf
         $pdf->SetFont('', 8);
         $pdf->SetFillColor(248, 248, 248);
         $pdf->SetDrawColor(160, 160, 160);
-        $sum = $w[0] + $w[1] + $w[2] + $w[3];
+        $sum = $w[0] + $w[1] + $wOffice + $w[2] + $w[3];
 
         foreach ($rows as $i => $row) {
             $rh = $this->height($pdf, $row);   // also sets the font this row type draws in
@@ -166,6 +186,9 @@ final class CashBookPdf
             } else {
                 $pdf->WrapCell($w[0], $rh, $row['date'] ? date('M. j, Y', strtotime($row['date'])) : '', true, 'L');
                 $pdf->WrapCell($w[1], $rh, $row['or_no'], true, 'L');
+                if ($wOffice) {
+                    $pdf->WrapCell($wOffice, $rh, $row['office'], true, 'L');
+                }
                 $pdf->WrapCell($w[2], $rh, $row['payor'], true, 'L');
                 $pdf->WrapCell($w[3], $rh, $row['desc'], true, 'L');
                 $pdf->WrapCell($w[4], $rh, $row['amount'] > 0 ? number_format($row['amount'], 2) : '', true, 'R');

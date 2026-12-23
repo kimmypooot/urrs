@@ -197,6 +197,21 @@ final class OfficeScope
         return implode(' — ', array_filter([$agency, self::name()]));
     }
 
+    /**
+     * What a list of receipts calls each office, by office id, when it may mix offices ("LFO-I", or the name of one
+     * with no IMIS code); null when it shows one office's receipts, which need no telling apart.
+     *
+     * @return array<int, string>|null
+     */
+    public static function labels(): ?array
+    {
+        if (! self::seesAllOffices() || self::filterId() !== null) {
+            return null;
+        }
+
+        return Office::get(['id', 'imis_code', 'office_name'])->mapWithKeys(fn (Office $o) => [$o->id => (string) ($o->imis_code ?: $o->office_name)])->all();
+    }
+
     /** What a report's file name says of its office: "_LFO-I", "_AllOffices", or nothing for an account with none. */
     public static function fileTag(): string
     {

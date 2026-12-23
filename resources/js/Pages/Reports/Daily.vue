@@ -62,6 +62,7 @@ const longDate = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US'
             <thead>
                 <tr>
                     <th style="width:72px">OR No.</th>
+                    <th v-if="report.by_office" style="width:52px">Office</th>
                     <th>Payor</th>
                     <th style="width:40px">Fund</th>
                     <th>Nature of Collection</th>
@@ -75,6 +76,7 @@ const longDate = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US'
                     <tr v-for="(line, i) in r.lines" :key="`${r.id}-${i}`" :style="r.cancelled ? 'background:#fff0f0' : ''">
                         <template v-if="i === 0">
                             <td :rowspan="r.lines.length" style="font-weight:bold">{{ r.or_no }}</td>
+                            <td v-if="report.by_office" :rowspan="r.lines.length">{{ r.office }}</td>
                             <td :rowspan="r.lines.length">{{ r.payor }}</td>
                             <td :rowspan="r.lines.length" style="text-align:center">{{ r.fund_no }}</td>
                         </template>
@@ -90,7 +92,7 @@ const longDate = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US'
             </tbody>
             <tfoot>
                 <tr style="background:#f0f0f0;font-weight:bold">
-                    <td colspan="5" style="text-align:right">GRAND TOTAL</td>
+                    <td :colspan="report.by_office ? 6 : 5" style="text-align:right">GRAND TOTAL</td>
                     <td style="text-align:right">{{ money(report.total) }}</td>
                     <td />
                 </tr>
