@@ -965,7 +965,7 @@ On this page you can:
 
 Files are named for their cutoff date, for example `Full-SQL-Backup-as-of-Nov-20-2026.sql`. Only users with the Backup and Restore permission can see this page.
 
-**Restoring.** The **Restore** form on the Backup and Restore page accepts the backup files URRS makes. A restore replaces the data of **every office**. Before it starts, URRS makes a backup of the database as it is now; if that backup cannot be made, nothing is restored. The message at the end names that file, and it is listed under Automated Backups, so a wrong restore can be put right by restoring it. If a restore stops halfway, restore the named file before anyone continues. To put user accounts back as well, switch on **Include user accounts**.
+**Restoring.** The **Restore** form on the Backup and Restore page accepts the backup files URRS makes. A restore replaces the data of **every office**. Before it starts, URRS makes a backup of the database as it is now; if that backup cannot be made, nothing is restored. The page then shows how the last restore ended and names that file, which is also listed under Automated Backups, so a wrong restore can be put right by restoring it. If a restore stops halfway, restore the named file before anyone continues. To put user accounts back as well, switch on **Include user accounts**.
 
 If the message says the backup is from an older version, the ICT administrator must run `php artisan migrate` on the server before anyone continues.
 

@@ -24,7 +24,22 @@ class BackupController extends Controller
             $stats[] = ['table' => $t, 'rows' => DB::table($t)->count()];
         }
 
-        return Inertia::render('Backup/Index', ['stats' => $stats]);
+        return Inertia::render('Backup/Index', ['stats' => $stats, 'lastRestore' => $this->lastRestore()]);
+    }
+
+    /**
+     * How the last restore ended and the backup made before it: the message shown at the end is easy to miss.
+     *
+     * @return array{failed: bool, file: string, by: string, at: string, safety_backup: ?string}|null
+     */
+    private function lastRestore(): ?array
+    {
+        $entry = DB::table('audit_log')->where('event_type', 'restore')->orderByDesc('id')->first();
+
+        return $entry === null ? null : [
+            'failed' => str_starts_with((string) $entry->notes, 'FAILED'), 'file' => (string) $entry->record_key, 'by' => $entry->username, 'at' => $entry->created_at,
+            'safety_backup' => json_decode((string) $entry->new_value, true)['safety_backup'] ?? null,
+        ];
     }
 
     public function download(Request $request): StreamedResponse

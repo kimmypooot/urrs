@@ -18,6 +18,9 @@ class SessionHeartbeatController extends Controller
 {
     public function __invoke(Request $request, SessionLimits $limits): JsonResponse
     {
+        // A heartbeat can land between a slow save and the page that reports it: leave the message for that page.
+        $request->session()->reflash();
+
         return response()->json([
             'alive' => true,
             'limits' => $limits->forClient($request->session()),

@@ -186,6 +186,20 @@ class BackupTest extends TestCase
         $this->assertDatabaseHas('backup_jobs', ['job_uid' => str_repeat('a', 32), 'generation_status' => 'pending']);
     }
 
+    public function test_the_page_keeps_showing_the_last_restore_and_the_way_back(): void
+    {
+        $last = fn () => $this->get('/backup')->assertOk()->viewData('page')['props']['lastRestore'];
+        $this->assertNull($last());
+
+        $this->restoreFunds('77');
+        $this->get('/dashboard');   // the passing message is gone by now
+
+        $this->assertSame([false, 'b.sql', DB::table('backup_jobs')->value('filename')], [$last()['failed'], $last()['file'], $last()['safety_backup']]);
+
+        $this->restoreFunds('77');   // already there, so it stops
+        $this->assertTrue($last()['failed']);
+    }
+
     public function test_a_refused_file_makes_no_backup(): void
     {
         $this->post('/backup/restore', ['sql_file' => $this->upload("UPDATE `users` SET role = 'administrator';\n".str_repeat('-- pad', 30)."\n"), 'confirm_text' => 'RESTORE'])->assertSessionHas('error');

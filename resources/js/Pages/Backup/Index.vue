@@ -14,13 +14,14 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 defineOptions({ layout: AppLayout });
 
 /** Backup & Restore: a backup to download now, the seed lists, and restoring from a backup file. */
-defineProps({ stats: { type: Array, required: true } });
+defineProps({ stats: { type: Array, required: true }, lastRestore: { type: Object, default: null } });
 
 const form = useForm({ sql_file: null, confirm_text: '', include_users: false });
 const restore = async () => {
     const ok = await confirm({ title: 'Restore the database?', text: 'Every table in the file replaces the current one. Receipts made since the backup will no longer be here. URRS first makes a backup of the database as it is now, so this can take a minute or more.', tone: 'danger', confirmText: 'Restore' });
     if (ok) form.post('/backup/restore', { forceFormData: true, preserveScroll: true, onSuccess: () => form.reset() });
 };
+const when = (s) => new Date(s.replace(' ', 'T')).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
 const count = (n) => Number(n).toLocaleString('en-PH');
 </script>
 
@@ -51,6 +52,10 @@ const count = (n) => Number(n).toLocaleString('en-PH');
 
     <Card title="Restore from a backup file" description="Accepts .sql and .sql.gz files made by this system.">
         <Alert tone="warning" class="mb-4">The file is checked in full before anything changes. A file with any statement the system does not produce itself is refused and nothing is touched. A restore replaces the data, so URRS first backs up the database as it is now; if that backup cannot be made, nothing is restored.</Alert>
+        <Alert v-if="lastRestore" :tone="lastRestore.failed ? 'danger' : 'info'" :title="lastRestore.failed ? 'The last restore did not finish' : 'Last restore'" class="mb-4">
+            <p class="wrap-anywhere">{{ lastRestore.file }}, by {{ lastRestore.by }} on {{ when(lastRestore.at) }}.</p>
+            <p v-if="lastRestore.safety_backup" class="wrap-anywhere">The database as it was before is in <strong>{{ lastRestore.safety_backup }}</strong>, listed under Automated backups. {{ lastRestore.failed ? 'Restore that file before continuing.' : 'Restore that file to undo this one.' }}</p>
+        </Alert>
         <form class="max-w-xl space-y-4" @submit.prevent="restore">
             <FormGroup id="sql_file" label="Backup file" :error="form.errors.sql_file">
                 <FileInput id="sql_file" v-model="form.sql_file" accept=".sql,.gz" :invalid="Boolean(form.errors.sql_file)" />

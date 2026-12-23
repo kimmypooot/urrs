@@ -82,4 +82,13 @@ class SessionLimitsTest extends TestCase
         $this->get('/login?reason=idle')->assertInertia(fn ($page) => $page->where('flash.status', 'You were signed out after a period of inactivity.'));
         $this->get('/login')->assertInertia(fn ($page) => $page->where('flash.status', null));
     }
+
+    public function test_a_heartbeat_does_not_use_up_a_message_that_is_waiting_to_be_shown(): void
+    {
+        $this->actingAs(User::factory()->create())->withSession(['status' => 'Saved.', '_flash' => ['old' => ['status'], 'new' => []]]);
+
+        $this->post('/session/heartbeat')->assertOk();
+
+        $this->assertSame('Saved.', $this->get('/dashboard')->viewData('page')['props']['flash']['status']);
+    }
 }

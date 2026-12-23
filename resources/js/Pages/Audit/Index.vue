@@ -44,11 +44,11 @@ const pretty = (v) => {
 const columns = [
     { key: 'created_at', label: 'Timestamp', sortable: false, value: (r) => when(r.created_at) },
     { key: 'event_type', label: 'Event', sortable: false },
-    { key: 'table_name', label: 'Table', sortable: false, value: (r) => r.table_name ?? '—' },
+    { key: 'table_name', label: 'Table', sortable: false, hidden: true, value: (r) => r.table_name ?? '—' }, // drawn under the record
     { key: 'record_key', label: 'Record', sortable: false, value: (r) => r.record_key ?? '—' },
     { key: 'office_name', label: 'Office', sortable: false, value: (r) => r.office_name ?? '—' },
     { key: 'username', label: 'User', sortable: false },
-    { key: 'ip_address', label: 'IP', sortable: false, value: (r) => r.ip_address ?? '—' },
+    { key: 'ip_address', label: 'IP', sortable: false, hidden: true, value: (r) => r.ip_address ?? '—' }, // drawn under the user
     { key: 'notes', label: 'Notes', sortable: false, value: (r) => r.notes ?? '' },
     { key: 'actions', label: '', sortable: false, export: false, align: 'center', width: '3.5rem' },
 ];
@@ -73,6 +73,9 @@ const query = computed(() => props.filters);
 
         <DataTable :columns="columns" :paginator="logs" :query="query" url="/audit" :only="['logs', 'filters']" :page-sizes="[25, 50, 100]" :default-page-size="25" :numbered="false" caption="Audit log" export-name="audit-log" empty-text="No audit entries found.">
             <template #cell-event_type="{ row }"><Badge :tone="tone(row.event_type)">{{ row.event_type }}</Badge></template>
+            <template #cell-record_key="{ row }"><span class="break-all">{{ row.record_key ?? '—' }}</span><span v-if="row.table_name" class="block text-xs text-text-muted">{{ row.table_name }}</span></template>
+            <template #cell-username="{ row }">{{ row.username }}<span v-if="row.ip_address" class="block text-xs text-text-muted">{{ row.ip_address }}</span></template>
+            <template #cell-notes="{ row }"><span class="wrap-anywhere">{{ row.notes || '—' }}</span></template>
             <template #cell-actions="{ row }"><ActionButton v-if="row.old_value || row.new_value" icon="eye" tone="primary" label="Show the recorded values" @click="open = row" /></template>
         </DataTable>
     </Card>
