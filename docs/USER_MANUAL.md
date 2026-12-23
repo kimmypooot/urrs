@@ -342,6 +342,8 @@ Click Save Changes when done.
 
 **Participant names are always shown.** The saved names are shown on the receipt's first line that takes participant names, wherever it is on the receipt, with at least one box per saved name, so they are kept when you save. When a description no longer ends with "(N copies)", the copies are worked out from the amount and the fee.
 
+**A receipt that is already reported.** When a saved DCAR, a recorded deposit or a saved RAAF already counts the receipt, the page names them and asks before saving. It also asks when the new date or fund is already reported. You can choose **Save anyway**; then check those reports, and save or submit them again if they changed. Cancelling or deleting shows the same notice. The Audit Log marks the entry "Already reported" and lists the reports. URRS knows only what was saved in it, so a report that was only printed gives no notice.
+
 Only users with Edit OR permission can access this function. Edit only receipts that have not yet been officially submitted. If a receipt has been used, cancel it and issue a new one.
 
 ### 5.5 Cancelling a Receipt

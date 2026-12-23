@@ -45,6 +45,7 @@ URRS now issues receipts for all the CSC field and satellite offices, and for HR
 - **A restore first backs up the database as it is**, and does not start if that backup cannot be made. The message names the file, so a wrong restore can be put right.
 - **Data Sync checks every receipt before adding it.** One with a wrong date, fund, payment detail or total is refused and listed with the reason, and the rest are still added. Before, it was added as it was, or stopped the whole import.
 - **The Audit Log names the office** whose record each entry is about, and can be filtered by it. Entries made before this version show no office.
+- **Changing a receipt that is already reported now gives a warning.** If a saved DCAR, deposit or RAAF counts it, URRS names them before you edit, cancel or delete it, and records it in the Audit Log.
 - Offices cannot be deleted once they have receipts or users, and an office's IMIS code cannot be changed once set. The old "installation office" is gone.
 
 ---

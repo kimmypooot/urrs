@@ -1,7 +1,9 @@
 <script setup>
 import { useForm } from '@inertiajs/vue3';
 import PageHeader from '@cscro8/ui/Components/UI/PageHeader.vue';
+import Alert from '@cscro8/ui/Components/Feedback/Alert.vue';
 import Button from '@cscro8/ui/Components/UI/Button.vue';
+import { confirm } from '@cscro8/ui/Composables/useDialog';
 import ReceiptForm from '@/Components/Or/ReceiptForm.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 
@@ -16,6 +18,7 @@ const props = defineProps({
     banks: { type: Array, default: () => [] },
     payeeNames: { type: Array, default: () => [] },
     today: { type: String, default: null },
+    reported: { type: Array, default: () => [] },
 });
 
 const form = useForm({
@@ -33,7 +36,23 @@ const form = useForm({
     payees: [...props.or.payees],
 });
 
-const save = () => form.put(`/or/${props.or.id}`, { preserveScroll: true, preserveState: true });
+// The server holds the save when a report already counts this receipt, or its new date or fund: ask, then send it again.
+const save = (confirmed = false) =>
+    form.transform((data) => (confirmed ? { ...data, confirm_reported: true } : data)).put(`/or/${props.or.id}`, {
+        preserveScroll: true,
+        preserveState: true,
+        onError: async (errors) => {
+            if (!errors.reported) return;
+            form.clearErrors('reported');
+            const ok = await confirm({
+                title: 'Already reported. Save anyway?',
+                text: `Already saved: ${errors.reported}. After this change they may no longer match the receipts, so check them and save or submit them again if needed. The Audit Log will record this.`,
+                tone: 'warning',
+                confirmText: 'Save anyway',
+            });
+            if (ok) save(true);
+        },
+    });
 </script>
 
 <template>
@@ -47,5 +66,10 @@ const save = () => form.put(`/or/${props.or.id}`, { preserveScroll: true, preser
         </template>
     </PageHeader>
 
-    <ReceiptForm :form="form" :funds="funds" :modes="modes" :signatories="signatories" :banks="banks" :payee-names="payeeNames" :today="today" @submit="save" />
+    <Alert v-if="reported.length" tone="warning" title="This receipt is already reported" class="mb-4">
+        <ul class="list-disc pl-5"><li v-for="report in reported" :key="report">{{ report }}</li></ul>
+        You can still change it, but these may no longer match.
+    </Alert>
+
+    <ReceiptForm :form="form" :funds="funds" :modes="modes" :signatories="signatories" :banks="banks" :payee-names="payeeNames" :today="today" @submit="save()" />
 </template>

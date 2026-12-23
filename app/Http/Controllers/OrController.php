@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\PaymentMode;
 use App\Enums\UserRole;
 use App\Exceptions\OrRefused;
+use App\Exceptions\ReceiptReported;
 use App\Models\Fund;
 use App\Models\OrHeader;
 use App\Models\User;
@@ -13,6 +14,7 @@ use App\Services\OrInventory;
 use App\Services\OrLowAlert;
 use App\Services\OrNumbers;
 use App\Services\OrService;
+use App\Services\ReportedReceipt;
 use App\Support\OfficeScope;
 use App\Support\OrPrintHistory;
 use Illuminate\Http\JsonResponse;
@@ -124,6 +126,7 @@ class OrController extends Controller
                 'cancel' => $open && $request->user()->can('or.cancel') && ! $or->is_cancelled,
                 'delete' => $open && $request->user()->can('or.delete') && ! $or->is_cancelled,
             ],
+            'reported' => $open && ! $or->is_cancelled ? ReportedReceipt::reports($or->office_id, $or->or_date->toDateString(), (string) $or->fund_no) : [],
             'print' => ['state' => OrPrintHistory::state($or), 'rows' => OrPrintHistory::rows($or)],
         ]);
     }
@@ -324,12 +327,13 @@ class OrController extends Controller
             'modes' => collect(PaymentMode::cases())->map(fn ($m) => ['value' => $m->value, 'label' => $m->label()])->all(),
             'signatories' => $this->bondedOfficers(),
             'today' => now()->toDateString(),
+            'reported' => ReportedReceipt::reports($or->office_id, $or->or_date->toDateString(), (string) $or->fund_no),
         ]);
     }
 
     public function update(Request $request, OrHeader $or, OrService $service): RedirectResponse
     {
-        $input = $request->validate(['or_no' => ['required', 'string', 'max:10']] + $this->receiptRules(), self::RECEIPT_MESSAGES);
+        $input = $request->validate(['or_no' => ['required', 'string', 'max:10'], 'confirm_reported' => ['sometimes', 'boolean']] + $this->receiptRules(), self::RECEIPT_MESSAGES);
 
         if ($refused = $this->unbondedOfficer($request, (string) $input['col_off'])) {
             return $refused;
@@ -337,6 +341,8 @@ class OrController extends Controller
 
         try {
             $orNo = $service->update($or, $input, $request->user());
+        } catch (ReceiptReported $e) {
+            return back()->withErrors(['reported' => $e->getMessage()]);   // the page asks, then sends it again with confirm_reported
         } catch (OrRefused $e) {
             return back()->with('error', $e->getMessage());
         }

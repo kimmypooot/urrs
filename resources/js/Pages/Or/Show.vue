@@ -22,6 +22,7 @@ const props = defineProps({
     or: { type: Object, required: true },
     print: { type: Object, required: true },
     actions: { type: Object, required: true },
+    reported: { type: Array, default: () => [] },
 });
 
 const peso = (amount) => '₱ ' + Number(amount).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -180,12 +181,18 @@ const info = [
 
     <ReasonModal :open="cancelling" id="cancel-or" tone="primary" icon="xCircle" :title="`Cancel OR ${or.or_no}`" method="post" :url="`/or/${or.id}/cancel`" confirm="Confirm cancellation" @close="cancelling = false">
         Cancellation is permanent. The OR number will be used up and <strong>cannot be reused</strong>. The record stays in the database.
+        <template v-if="reported.length">
+            <br /><br /><strong>Already reported:</strong> {{ reported.join('; ') }}. These may no longer match afterwards, so check them and save or submit them again if needed.
+        </template>
     </ReasonModal>
 
     <ReasonModal :open="deleting" id="delete-or" tone="danger" icon="trash" :title="`Delete OR ${or.or_no}`" method="delete" :url="`/or/${or.id}`" confirm="Confirm delete" @close="deleting = false">
         Unlike cancellation, deleting removes this receipt and returns OR number <strong>{{ or.or_no }}</strong> to the recycled pool, so the <strong>next receipt issued</strong> may be given this number.
         <template v-if="print.state === 'recorded'">
             <br /><br />A print request is recorded for this receipt. If the paper form with this number was printed on, use <strong>Cancel OR</strong> instead: deleting would let the next receipt be printed with this number on a different paper form.
+        </template>
+        <template v-if="reported.length">
+            <br /><br /><strong>Already reported:</strong> {{ reported.join('; ') }}. These may no longer match afterwards, so check them and save or submit them again if needed.
         </template>
     </ReasonModal>
 </template>

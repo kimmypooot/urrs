@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exceptions\OrRefused;
+use App\Exceptions\ReceiptReported;
 use App\Models\AuditEntry;
 use App\Models\Fund;
 use App\Models\LegacyImportRecord;
@@ -29,6 +30,8 @@ class OrService
         5 => ['eft_source' => 'EFT Source', 'eft_ref_no' => 'EFT Reference Number', 'eft_date' => 'EFT Date'],
     ];
 
+    private const REPORTED_NOTE = 'Already reported.';
+
     /** What the audit trail keeps of an edited or deleted receipt, and what each part is called there. */
     private const RECORDED = [
         'or_no' => 'OR number', 'or_date' => 'date', 'fund_no' => 'fund', 'payor' => 'payor', 'col_off' => 'collecting officer',
@@ -54,7 +57,8 @@ class OrService
             $or->forceFill(['is_cancelled' => 1, 'cancelled_at' => now(), 'cancelled_by' => $by, 'cancel_reason' => $reason])->save();
             $or->items()->update(['is_cancelled' => 1]);
 
-            AuditEntry::record('or_cancel', 'or_headers', $or->or_no, ['is_cancelled' => 0], ['is_cancelled' => 1, 'reason' => $reason], $by, null, $or->office_id);
+            $reported = $this->reportsOf($or);
+            AuditEntry::record('or_cancel', 'or_headers', $or->or_no, ['is_cancelled' => 0], ['is_cancelled' => 1, 'reason' => $reason] + $this->reportedDetail($reported), $by, $reported ? self::REPORTED_NOTE : null, $or->office_id);
         });
     }
 
@@ -74,6 +78,7 @@ class OrService
 
             $orNo = $or->or_no;
             $before = $this->snapshot($or);
+            $reported = $this->reportsOf($or);
 
             $or->items()->delete();
             $or->delete();
@@ -83,7 +88,7 @@ class OrService
                 ? $pool->update(['recycled_at' => now(), 'recycled_by' => $by])
                 : DB::table('recycled_or_numbers')->insert(['or_no' => $orNo, 'office_id' => $or->office_id, 'range_id' => DB::table('or_number_ranges')->where('office_id', $or->office_id)->where('is_active', 1)->value('id'), 'recycled_at' => now(), 'recycled_by' => $by]);
 
-            AuditEntry::record('or_delete', 'or_headers', $orNo, $before, ['deleted_by' => $by, 'reason' => $reason], $by, null, $or->office_id);
+            AuditEntry::record('or_delete', 'or_headers', $orNo, $before, ['deleted_by' => $by, 'reason' => $reason] + $this->reportedDetail($reported), $by, $reported ? self::REPORTED_NOTE : null, $or->office_id);
 
             return $orNo;
         });
@@ -201,6 +206,12 @@ class OrService
                 throw new OrRefused($why);
             }
 
+            // Last of the checks: nobody confirms this only to be refused for something else.
+            $reported = array_values(array_unique([...$this->reportsOf($or), ...ReportedReceipt::reports($or->office_id, $in['or_date'], $fundNo)]));
+            if ($reported && empty($in['confirm_reported'])) {
+                throw new ReceiptReported($reported);
+            }
+
             $before = $this->snapshot($or);
             $orNoBefore = $or->or_no;
 
@@ -226,8 +237,8 @@ class OrService
             }
             $after = $this->snapshot($or);
             $changed = array_keys(array_filter(self::RECORDED, fn ($key) => $before[$key] !== $after[$key], ARRAY_FILTER_USE_KEY));
-            AuditEntry::record('or_edit', 'or_headers', $orNo, $before, $after + ['updated_by' => $by->username], $by->username,
-                $changed ? 'Changed: '.implode(', ', array_map(fn ($key) => self::RECORDED[$key], $changed)).'.' : 'Saved with no change.', $or->office_id);
+            AuditEntry::record('or_edit', 'or_headers', $orNo, $before, $after + ['updated_by' => $by->username] + $this->reportedDetail($reported), $by->username,
+                ($changed ? 'Changed: '.implode(', ', array_map(fn ($key) => self::RECORDED[$key], $changed)).'.' : 'Saved with no change.').($reported ? ' '.self::REPORTED_NOTE : ''), $or->office_id);
 
             return $orNo;
         });
@@ -311,6 +322,21 @@ class OrService
         $names = array_values(array_filter(array_map(fn ($n) => trim((string) $n), $in['payees'] ?? []), fn ($n) => $n !== ''));
 
         return compact('payor', 'mode', 'details', 'items', 'lines', 'names') + ['col_off' => $colOff];
+    }
+
+    /** @return list<string> */
+    private function reportsOf(OrHeader $or): array
+    {
+        return ReportedReceipt::reports($or->office_id, $or->or_date->toDateString(), (string) $or->fund_no);
+    }
+
+    /**
+     * @param  list<string>  $reported
+     * @return array{already_reported?: list<string>}
+     */
+    private function reportedDetail(array $reported): array
+    {
+        return $reported ? ['already_reported' => $reported] : [];
     }
 
     /**
