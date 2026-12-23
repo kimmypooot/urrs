@@ -112,7 +112,7 @@ class SignatoryController extends Controller
             }
             DB::table('settings')->upsert([['setting_key' => OfficeScope::settingKey("signatory_{$field}"), 'setting_value' => $data[$field] ?? '', 'updated_by' => $request->user()->username]], ['setting_key'], ['setting_value', 'updated_by']);
         }
-        AuditEntry::record('settings_update', 'settings', 'default_signatories', null, null, $request->user()->username);
+        AuditEntry::record('settings_update', 'settings', 'default_signatories', null, null, $request->user()->username, null, OfficeScope::ownerId());
 
         return back()->with('status', 'Default signatories saved.');
     }

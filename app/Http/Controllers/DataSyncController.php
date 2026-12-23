@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditEntry;
 use App\Services\DataSync;
+use App\Support\OfficeScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -29,7 +30,7 @@ class DataSyncController extends Controller
         if (! $headers) {
             return redirect('/sync')->with('error', 'No records found for the selected date range.');
         }
-        AuditEntry::record('sync_export', 'or_headers', null, null, ['date_from' => $from, 'date_to' => $to, 'receipts' => count($headers)], $request->user()->username);
+        AuditEntry::record('sync_export', 'or_headers', null, null, ['date_from' => $from, 'date_to' => $to, 'receipts' => count($headers)], $request->user()->username, null, OfficeScope::filterId());
 
         return response()->streamDownload(function () use ($svc, $headers, $from, $to) {
             $out = fopen('php://output', 'w');

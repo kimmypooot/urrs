@@ -44,6 +44,7 @@ URRS now issues receipts for all the CSC field and satellite offices, and for HR
 - **The Audit Log keeps the whole receipt before and after each edit**, and says what was changed. It also keeps the whole of a deleted receipt. It used to keep only the payor and the old total.
 - **A restore first backs up the database as it is**, and does not start if that backup cannot be made. The message names the file, so a wrong restore can be put right.
 - **Data Sync checks every receipt before adding it.** One with a wrong date, fund, payment detail or total is refused and listed with the reason, and the rest are still added. Before, it was added as it was, or stopped the whole import.
+- **The Audit Log names the office** whose record each entry is about, and can be filtered by it. Entries made before this version show no office.
 - Offices cannot be deleted once they have receipts or users, and an office's IMIS code cannot be changed once set. The old "installation office" is gone.
 
 ---

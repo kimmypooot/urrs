@@ -54,7 +54,7 @@ class OrService
             $or->forceFill(['is_cancelled' => 1, 'cancelled_at' => now(), 'cancelled_by' => $by, 'cancel_reason' => $reason])->save();
             $or->items()->update(['is_cancelled' => 1]);
 
-            AuditEntry::record('or_cancel', 'or_headers', $or->or_no, ['is_cancelled' => 0], ['is_cancelled' => 1, 'reason' => $reason], $by);
+            AuditEntry::record('or_cancel', 'or_headers', $or->or_no, ['is_cancelled' => 0], ['is_cancelled' => 1, 'reason' => $reason], $by, null, $or->office_id);
         });
     }
 
@@ -83,7 +83,7 @@ class OrService
                 ? $pool->update(['recycled_at' => now(), 'recycled_by' => $by])
                 : DB::table('recycled_or_numbers')->insert(['or_no' => $orNo, 'office_id' => $or->office_id, 'range_id' => DB::table('or_number_ranges')->where('office_id', $or->office_id)->where('is_active', 1)->value('id'), 'recycled_at' => now(), 'recycled_by' => $by]);
 
-            AuditEntry::record('or_delete', 'or_headers', $orNo, $before, ['deleted_by' => $by, 'reason' => $reason], $by);
+            AuditEntry::record('or_delete', 'or_headers', $orNo, $before, ['deleted_by' => $by, 'reason' => $reason], $by, null, $or->office_id);
 
             return $orNo;
         });
@@ -227,7 +227,7 @@ class OrService
             $after = $this->snapshot($or);
             $changed = array_keys(array_filter(self::RECORDED, fn ($key) => $before[$key] !== $after[$key], ARRAY_FILTER_USE_KEY));
             AuditEntry::record('or_edit', 'or_headers', $orNo, $before, $after + ['updated_by' => $by->username], $by->username,
-                $changed ? 'Changed: '.implode(', ', array_map(fn ($key) => self::RECORDED[$key], $changed)).'.' : 'Saved with no change.');
+                $changed ? 'Changed: '.implode(', ', array_map(fn ($key) => self::RECORDED[$key], $changed)).'.' : 'Saved with no change.', $or->office_id);
 
             return $orNo;
         });
@@ -260,7 +260,7 @@ class OrService
     private function recordNumberChange(OrHeader $or, ?string $before, string $action, User $by): void
     {
         AuditEntry::record('or_number_manual', 'or_headers', $or->or_no, ['or_no' => $before], ['or_no' => $or->or_no, 'or_id' => $or->id, 'action' => $action], $by->username,
-            'OR number changed by hand from '.($before ?? '(none available)')." to {$or->or_no}: {$action}.");
+            'OR number changed by hand from '.($before ?? '(none available)')." to {$or->or_no}: {$action}.", $or->office_id);
     }
 
     /**

@@ -971,6 +971,8 @@ If the message says the backup is from an older version, the ICT administrator m
 
 Keep at least one copy away from the server computer, on Google Drive or an external device.
 
+**The office in the Audit Log.** Each entry names the office whose record it is about, which can differ from the office of the person who made the change. Use the **Office** filter to see one office's entries. A dash means the entry is about something all offices share (such as a fund, a user or a backup), covers all offices, or was made before offices were recorded.
+
 ### 10.5 Import and Export Data
 
 Go to Import & Export, then Transfer Codes, Fees & Users to transfer account codes, preset fees, and user records between URRS installations. This module is useful when setting up a new Field Office installation with the same account codes as an existing office.

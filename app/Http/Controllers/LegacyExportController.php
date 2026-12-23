@@ -10,6 +10,7 @@ use App\Support\Legacy\LegacyExportPackageException;
 use App\Support\Legacy\LegacyExportPackager;
 use App\Support\Legacy\LegacyExportService;
 use App\Support\Legacy\PhpZip;
+use App\Support\OfficeScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -137,14 +138,14 @@ class LegacyExportController extends Controller
             Log::error("Legacy export {$code} failed: ".$e->getMessage().($details ? ' | '.implode(' | ', $details) : ''));
             isset($manifest['zip_path']) && @unlink($manifest['zip_path']);
             $history->markFailed($start['id'], $e->getMessage().($details ? ' | '.implode(' | ', $details) : ''), (bool) $details);
-            AuditEntry::record('legacy_export_failed', 'legacy_exports', $code, null, ['period' => compact('from', 'to')], $by, "Legacy export {$code} failed; no files were produced.");
+            AuditEntry::record('legacy_export_failed', 'legacy_exports', $code, null, ['period' => compact('from', 'to')], $by, "Legacy export {$code} failed; no files were produced.", OfficeScope::filterId());
 
             return $back("The legacy database files could not be generated. No URRS receipt data was changed. Contact the system administrator and quote Export ID {$code}.");
         }
         AuditEntry::record('legacy_export_generate', 'legacy_exports', $code, null, [
             'period' => compact('from', 'to'), 'orrec_count' => $s['orrec_count'], 'ordet_count' => $s['ordet_count'], 'total' => $s['total'],
             'truncated_count' => count($s['truncations']), 'files' => array_column($manifest['files'], 'name'),
-        ], $by, sprintf('Legacy export %s generated for %s to %s: %d ORREC / %d ORDET record(s), total %s.', $code, $from, $to, $s['orrec_count'], $s['ordet_count'], number_format($s['total'], 2)));
+        ], $by, sprintf('Legacy export %s generated for %s to %s: %d ORREC / %d ORDET record(s), total %s.', $code, $from, $to, $s['orrec_count'], $s['ordet_count'], number_format($s['total'], 2)), OfficeScope::filterId());
         try {
             $packager->purgeOlderThan(self::KEEP_DAYS);
         } catch (Throwable $e) {
