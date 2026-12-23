@@ -14,6 +14,7 @@ use App\Support\OrDescription;
 use Carbon\CarbonInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * What may be done to an issued receipt. Each action re-reads the receipt under
@@ -99,9 +100,45 @@ class OrService
      * typed) and saves the receipt, its lines and names, in one transaction, so
      * a failure leaves the number where it was. `$in` is the validated form.
      *
+     * A form makes one receipt: sent again (its reply was lost, or it was sent
+     * twice at once), it returns the receipt it made, not `wasRecentlyCreated`.
+     *
      * @param  array<string, mixed>  $in
      */
     public function issue(array $in, User $by): OrHeader
+    {
+        $form = self::knowsForms() ? ($in['request_uid'] ?? null) : null;
+
+        if ($made = $this->madeFrom($form, $by)) {
+            return $made;
+        }
+        try {
+            return $this->issueNew($in, $by, $form);
+        } catch (OrRefused|UniqueConstraintViolationException $e) {
+            // Refused because its twin was saved in between: that receipt is the answer.
+            return $this->madeFrom($form, $by) ?? throw $e;
+        }
+    }
+
+    /** Whether a form sent twice is recognised: not until the migration has run, nor after restoring a backup from before it. Receipts are issued either way. */
+    public static function knowsForms(): bool
+    {
+        return Schema::hasColumn('or_headers', 'request_uid');
+    }
+
+    /** The receipt this person's issue form already made, whichever office it is of; null when it made none. */
+    private function madeFrom(?string $form, User $by): ?OrHeader
+    {
+        $or = $form === null ? null : OrHeader::withoutGlobalScopes()->where('request_uid', $form)->where('created_by', $by->username)->first();
+        if ($or?->is_deleted) {
+            throw new OrRefused("This form was already issued as OR #{$or->or_no}, which was then deleted. Nothing was saved. To issue a new receipt, close this form and open a new one.");
+        }
+
+        return $or;
+    }
+
+    /** @param  array<string, mixed>  $in */
+    private function issueNew(array $in, User $by, ?string $form): OrHeader
     {
         $fundNo = (string) $in['fund_no'];
         $fund = Fund::find($fundNo) ?? throw new OrRefused('Invalid fund selected.');
@@ -119,7 +156,7 @@ class OrService
         $manual = trim((string) ($in['or_no'] ?? ''));
         $today = now()->toDateString();
 
-        $or = $this->savingNumber(function () use ($in, $by, $f, $items, $fund, $manual, $today) {
+        $or = $this->savingNumber(function () use ($in, $by, $form, $f, $items, $fund, $manual, $today) {
             // Inside the transaction, so a concurrent issue cannot take the same number between the check and the insert.
             $claim = $manual !== '' ? OrNumbers::claim($manual) : null;
             if ($claim) {
@@ -142,7 +179,7 @@ class OrService
                 'trans_type' => $f['mode'],
                 'total' => round(array_sum(array_column($items, 'amount')), 2),
                 'created_by' => $by->username,
-            ] + $f['details']);
+            ] + ($form === null ? [] : ['request_uid' => $form]) + $f['details']);
 
             $this->writeLines($or, $items, $f['names']);
 

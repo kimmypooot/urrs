@@ -178,6 +178,8 @@ class OrController extends Controller
         return [
             'next' => $ctx['blocked'] === null ? OrNumbers::peek() : null,
             'blocked' => $ctx['blocked'],
+            // What the form may promise when no reply comes back.
+            'safeToResend' => OrService::knowsForms(),
             // The office the receipt is numbered and filed under: always the person's own, whatever the header picker shows.
             'issuingFor' => ($id = OfficeScope::ownerId()) ? DB::table('offices')->where('id', $id)->value('office_name') : null,
             // Only an administrator chooses; the test office is marked so it is never taken for a real one.
@@ -265,7 +267,7 @@ class OrController extends Controller
         $this->actingOffice($request);
 
         // A blank OR number means "the next one", unless the person unlocked the box to type one; a typed one is a manual override.
-        $input = $request->validate(['or_no_manual' => ['boolean'], 'or_no' => ['nullable', 'required_if_accepted:or_no_manual', 'string', 'max:10']] + $this->receiptRules(),
+        $input = $request->validate(['request_uid' => ['nullable', 'string', 'regex:/^[a-f0-9]{32}$/'], 'or_no_manual' => ['boolean'], 'or_no' => ['nullable', 'required_if_accepted:or_no_manual', 'string', 'max:10']] + $this->receiptRules(),
             ['or_no.required_if_accepted' => 'Type the OR number, or choose Use Automatic Number.'] + self::RECEIPT_MESSAGES);
 
         if ($refused = $this->unbondedOfficer($request, (string) $input['col_off'])) {
@@ -278,7 +280,8 @@ class OrController extends Controller
             return back()->with('error', $e->getMessage());
         }
 
-        return to_route('or.show', $or)->with('status', 'Official Receipt issued successfully.');
+        return to_route('or.show', $or)->with('status', $or->wasRecentlyCreated ? 'Official Receipt issued successfully.'
+            : "OR #{$or->or_no} was already issued from this form, so no second receipt was made. Check that it matches what you entered.");
     }
 
     /** The edit form: the receipt as saved, and what the form needs to change it. */

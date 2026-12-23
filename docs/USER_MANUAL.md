@@ -316,6 +316,8 @@ Some fees, particularly Training Fund fees, take an individual participant name 
 **Step 7: Review and Submit**
 Double-check all information, then click **Issue Receipt**. An OR number is assigned automatically.
 
+**If no confirmation arrives.** When the connection drops while a receipt is being issued, URRS says it has no confirmation. Keep the form open and click **Issue receipt** again. If the receipt was already saved, URRS opens it and no second one is made; check that it matches what you entered. If you closed the form, look for the receipt in the list before issuing it again: a new form makes a new receipt.
+
 **Using a different OR number.** The OR Number box is locked. To use another number, click **Edit OR Number** and type it; **Use Automatic Number** locks the box again. The number must be in your office's active range, written the way the range writes its numbers, and not already on a receipt; otherwise the receipt is refused and nothing is saved. Every number changed by hand is recorded in the Audit Log with the user, the time, the number URRS would have assigned and the number used. Numbers you skip are not lost: URRS still issues them.
 
 If something required is missing (the OR date, fund, payor, collecting officer, or a detail of the chosen payment mode), the receipt is not sent: each missing field is marked with a short message beside it, the cursor goes to the first one, and everything you typed stays on the form. Fill in the marked fields and click Issue Receipt again.

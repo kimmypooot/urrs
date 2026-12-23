@@ -1,7 +1,7 @@
 <script setup>
 import { ref, watch } from 'vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
-import { confirm } from '@cscro8/ui/Composables/useDialog';
+import { alert, confirm } from '@cscro8/ui/Composables/useDialog';
 import DatePicker from '@cscro8/ui/Components/Forms/DatePicker.vue';
 import Alert from '@cscro8/ui/Components/Feedback/Alert.vue';
 import Modal from '@cscro8/ui/Components/Feedback/Modal.vue';
@@ -38,7 +38,11 @@ const props = defineProps({
 const open = () => router.get('/or/create', {}, { preserveScroll: true });
 const close = () => router.get('/or', {}, { preserveScroll: true });
 
+// Marks this form, so sending it again never makes a second receipt. (crypto.randomUUID needs https.)
+const newUid = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+
 const form = useForm({
+    request_uid: '',
     office_id: '',
     or_no: '',
     or_no_manual: false,
@@ -61,7 +65,7 @@ const popup = ref(false);
 // Start a fresh form each time the dialog opens, not when the page re-renders with errors.
 watch(() => props.issue !== null, (isOpen) => {
     if (!isOpen) return;
-    form.defaults({ ...form.data(), or_no: '', or_no_manual: false, office_id: props.issue.officeId ?? '', or_date: props.issue.today, fund_no: props.issue.defaultFund ?? '', col_off: props.issue.colOff, items: [{ code: '', nature: '', descript: '', amount: '', origin: 'user', qty: 1 }], payees: [] }).reset();
+    form.defaults({ ...form.data(), request_uid: newUid(), or_no: '', or_no_manual: false, office_id: props.issue.officeId ?? '', or_date: props.issue.today, fund_no: props.issue.defaultFund ?? '', col_off: props.issue.colOff, items: [{ code: '', nature: '', descript: '', amount: '', origin: 'user', qty: 1 }], payees: [] }).reset();
     form.clearErrors();
     popup.value = props.issue.lowAlert.due;
 }, { immediate: true });
@@ -77,11 +81,29 @@ const switchOffice = (id) => {
     router.get('/or/create', { office_id: id }, { only: ['issue'], preserveState: true, preserveScroll: true, replace: true });
 };
 
+// The receipt may or may not have been saved. The form stays as it is.
+const noReply = () => {
+    alert({
+        title: 'No confirmation from URRS',
+        text: props.issue?.safeToResend
+            ? 'The receipt may already have been issued. Keep this form open and click Issue receipt again: if it was issued, URRS opens that receipt and does not make a second one. If you close the form, check the receipts list before issuing it again.'
+            : 'The receipt may already have been issued. Check the receipts list in another tab before you issue it again.',
+        icon: 'warning',
+    });
+
+    return false;
+};
+
 const submit = async () => {
     const choice = props.issue.officeChoices?.find((o) => o.value === Number(form.office_id));
     if (choice && !choice.test && choice.value !== props.issue.ownOfficeId
         && !(await confirm({ title: 'Issue for another office?', text: `This uses ${form.or_no_manual ? `OR number ${form.or_no}` : 'the next OR number'} of ${choice.label} and is recorded in the Audit Log as issued by you for that office.`, confirmText: 'Issue receipt', tone: 'danger' }))) return;
-    form.post('/or', { preserveScroll: true, preserveState: true });
+    form.post('/or', {
+        preserveScroll: true,
+        preserveState: true,
+        onNetworkError: noReply,
+        onHttpException: (response) => (response.status >= 500 ? noReply() : undefined),
+    });
 };
 
 // Regional Viewers and Administrators see every office: a column says whose receipt it is, and a filter narrows it.
