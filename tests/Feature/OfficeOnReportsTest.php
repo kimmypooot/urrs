@@ -228,4 +228,89 @@ class OfficeOnReportsTest extends TestCase
         $raaf = $this->get('/reports/raaf?'.self::PERIOD)->viewData('page')['props'];
         $this->assertSame(['LEYTE PERSON'], array_column(json_decode(json_encode($raaf['signatories']), true), 'signat_name'));
     }
+
+    /** A remark by both offices for fund 01 on July 1 and July 9 (no receipts), and a deposit note by each. */
+    private function remarksByBothOffices(): void
+    {
+        $samar = (int) DB::table('offices')->where('imis_code', 'SFO')->value('id');
+        foreach ([$samar => 'Samar', $this->leyte => 'Leyte'] as $office => $name) {
+            foreach (['2026-07-01' => 'bank closed', '2026-07-09' => 'holiday'] as $date => $text) {
+                DB::table('collection_remarks')->insert(['office_id' => $office, 'collection_date' => $date, 'fund_no' => '01', 'remarks' => "{$name} {$text}", 'created_by' => 'T', 'updated_by' => 'T']);
+            }
+            foreach (["{$name} bank closed", 'Partial'] as $note) {   // the first repeats the office's remark
+                DB::table('collection_deposits')->insert(['office_id' => $office, 'collection_date' => '2026-07-01', 'fund_no' => '01', 'deposit_date' => '2026-07-02', 'mode_code' => DB::table('deposit_modes')->value('code'), 'amount' => 10, 'remarks' => $note, 'created_by' => 'T']);
+            }
+        }
+    }
+
+    public function test_every_offices_remarks_are_shown_with_all_offices(): void
+    {
+        $this->remarksByBothOffices();
+        $this->actingAs(User::factory()->administrator()->create());
+
+        $daily = $this->get('/reports/daily?date=2026-07-01')->viewData('page')['props']['report']['remarks'];
+        $this->assertSame([['LFO', 'Leyte bank closed', ['Partial']], ['SFO', 'Samar bank closed', ['Partial']]], array_map(fn ($r) => [$r['office'], $r['remark'], $r['deposit_notes']], $daily));
+
+        $props = $this->get('/deposits?from=2026-07-01&to=2026-07-31')->viewData('page')['props'];
+        $this->assertSame([
+            ['LFO', 'Leyte bank closed', 'Leyte bank closed; Partial', ['Leyte bank closed', 'Partial']],
+            ['SFO', 'Samar bank closed', 'Samar bank closed; Partial', ['Samar bank closed', 'Partial']],
+        ], array_map(fn ($r) => [$r['office'], $r['remark'], $r['explanation'], array_column($r['deposits'], 'remarks')], $props['byFund'][0]['rows']));
+        $this->assertSame([['LFO', 'Leyte holiday'], ['SFO', 'Samar holiday']], array_map(fn ($r) => [$r['office'], $r['remarks']], $props['remarkOnly']));
+
+        $csv = $this->get('/deposits/csv?from=2026-07-01&to=2026-07-31')->streamedContent();
+        $pdf = $this->get('/deposits/pdf?from=2026-07-01&to=2026-07-31')->getContent();
+        foreach (['Leyte bank closed; Partial', 'Samar bank closed; Partial'] as $text) {
+            $this->assertStringContainsString($text, $csv);
+            $this->assertStringContainsString($text, $pdf);
+        }
+    }
+
+    public function test_one_offices_remarks_are_its_own_and_carry_no_office(): void
+    {
+        $this->remarksByBothOffices();
+
+        foreach ([[$this->officer(), []], [User::factory()->administrator()->create(), ['office_view' => $this->leyte]]] as [$user, $session]) {
+            $this->actingAs($user)->withSession($session);
+            $daily = $this->get('/reports/daily?date=2026-07-01')->viewData('page')['props']['report']['remarks'];
+            $this->assertSame([['', 'Leyte bank closed', ['Partial']]], array_map(fn ($r) => [$r['office'], $r['remark'], $r['deposit_notes']], $daily));
+
+            $props = $this->get('/deposits?from=2026-07-01&to=2026-07-31')->viewData('page')['props'];
+            $row = $props['byFund'][0]['rows'][0];
+            $this->assertSame(['Leyte bank closed', 'Leyte bank closed; Partial'], [$row['remark'], $row['explanation']]);
+            $this->assertSame([['', 'Leyte holiday']], array_map(fn ($r) => [$r['office'], $r['remarks']], $props['remarkOnly']));
+        }
+    }
+
+    public function test_one_offices_shortage_is_not_hidden_by_anothers_over_deposit(): void
+    {
+        $samar = (int) DB::table('offices')->where('imis_code', 'SFO')->value('id');
+        foreach ([$this->leyte => 400, $samar => 600] as $office => $amount) {   // each collected 500
+            DB::table('collection_deposits')->insert(['office_id' => $office, 'collection_date' => '2026-07-01', 'fund_no' => '01', 'deposit_date' => '2026-07-02', 'mode_code' => DB::table('deposit_modes')->value('code'), 'amount' => $amount, 'created_by' => 'T']);
+        }
+        $this->actingAs(User::factory()->administrator()->create());
+
+        $props = $this->get('/deposits?from=2026-07-01&to=2026-07-31')->viewData('page')['props'];
+        $fund = $props['byFund'][0];
+        $this->assertTrue($props['byOffice']);
+        $this->assertEquals([['LFO', 500, 400, -100, 'under'], ['SFO', 500, 600, 100, 'over']], array_map(fn ($r) => [$r['office'], $r['total_collections'], $r['total_deposits'], $r['daily_variance'], $r['status']], $fund['rows']));
+        $this->assertEquals([1000, 1000, 0], [$fund['subtotals']['total_collections'], $fund['subtotals']['total_deposits'], $fund['subtotals']['overall_variance']]);
+        $this->assertCount(2, $fund['remarks']['lines']);
+        $this->assertStringStartsWith('07/01/2026 (LFO) — Under-deposit/shortage of ₱100.00.', $fund['remarks']['lines'][0]);
+
+        $lines = array_map(fn ($l) => str_getcsv($l, ',', '"', '\\'), explode("\n", trim($this->get('/deposits/csv?from=2026-07-01&to=2026-07-31')->streamedContent())));
+        $this->assertSame([['-100.00', 'CSC Field Office - Leyte'], ['100.00', 'CSC Field Office - Samar']], array_map(fn ($l) => [$l[7], $l[10]], array_slice($lines, 1, 2)));
+        $this->assertSame('All offices', end($lines)[10]);
+
+        $pdf = $this->get('/deposits/pdf?from=2026-07-01&to=2026-07-31')->getContent();
+        foreach (['(Office)', '(LFO)', '(SFO)', '(-100.00)', '(+100.00)'] as $text) {
+            $this->assertStringContainsString($text, $pdf);
+        }
+
+        $this->withSession(['office_view' => $this->leyte]);
+        $props = $this->get('/deposits?from=2026-07-01&to=2026-07-31')->viewData('page')['props'];
+        $this->assertFalse($props['byOffice']);
+        $this->assertStringStartsWith('07/01/2026 — Under-deposit', $props['byFund'][0]['remarks']['lines'][0]);
+        $this->assertStringNotContainsString('(Office)', $this->get('/deposits/pdf?from=2026-07-01&to=2026-07-31')->getContent());
+    }
 }

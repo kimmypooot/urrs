@@ -126,13 +126,13 @@ final class DepositVariance
 
     /**
      * One audit-friendly sentence for a day that needs explaining. States the
-     * date, the type, the amount, and both figures it was computed from.
+     * date (and the office, when they are listed apart), the type, the amount, and both figures it was computed from.
      */
     public static function remarkText(array $row, string $currency = '₱', string $dash = '—'): string
     {
         $variance = (float) $row['daily_variance'];
         $type = $variance > 0 ? 'Over-deposit' : 'Under-deposit/shortage';
-        $date = date('m/d/Y', strtotime((string) $row['collection_date']));
+        $date = date('m/d/Y', strtotime((string) $row['collection_date'])).(($row['office'] ?? '') === '' ? '' : " ({$row['office']})");
 
         $text = sprintf(
             '%s %s %s of %s. Amount deposited was %s against total collections of %s.',

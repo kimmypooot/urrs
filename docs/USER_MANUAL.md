@@ -472,6 +472,8 @@ If every day balances, the section states that no daily deposit variance was ide
 
 The same figures appear on screen in Collections and Deposits and in the CSV export.
 
+**With all offices shown** (administrators), each office has its own row for a fund and date, with its own variance, status and remarks, so one office's shortage is not hidden by another's over-deposit. The totals cover all offices. To add or change a remark, choose the office first.
+
 ### 7.3 Remarks, with or without a deposit
 
 A Remark explains the status of a collection date: why a deposit was not made, when it will be, or anything a reviewer should know. **You do not need a deposit to write one.**

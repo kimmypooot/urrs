@@ -102,8 +102,8 @@ class DailyReportTest extends TestCase
 
         $this->assertSame([], $report['receipts']);
         $this->assertSame([
-            ['fund_no' => '01', 'fund_desc' => 'GENERAL FUND', 'remark' => '', 'deposit_notes' => ['Late deposit']],
-            ['fund_no' => '02', 'fund_desc' => 'TRUST FUND', 'remark' => 'Holiday: no collection.', 'deposit_notes' => ['Deposited & verified']],
+            ['fund_no' => '01', 'fund_desc' => 'GENERAL FUND', 'remark' => '', 'deposit_notes' => ['Late deposit'], 'office' => ''],
+            ['fund_no' => '02', 'fund_desc' => 'TRUST FUND', 'remark' => 'Holiday: no collection.', 'deposit_notes' => ['Deposited & verified'], 'office' => ''],
         ], $report['remarks']);
     }
 

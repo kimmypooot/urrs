@@ -42,6 +42,7 @@ class DepositController extends Controller
             'filters' => ['from' => $from, 'to' => $to, 'fund_no' => $fundNo],
             'byFund' => $byFund,
             'totals' => DepositSummary::totals($byFund ? array_merge(...array_column($byFund, 'rows')) : []),
+            'byOffice' => OfficeScope::labels() !== null,
             'remarkOnly' => DepositSummary::remarkOnly($from, $to, $fundNo, $byFund),
             'funds' => DB::table('funds')->orderBy('fund_no')->get(['fund_no', 'fund_desc']),
             'modes' => DB::table('deposit_modes')->orderBy('sort_order')->get(['code', 'label']),
@@ -165,17 +166,19 @@ class DepositController extends Controller
         $totals = DepositSummary::totals($byFund ? array_merge(...array_column($byFund, 'rows')) : []);
         $num = fn ($v): string => number_format((float) $v, 2, '.', '');
         $office = self::safe(OfficeScope::name());
+        $names = DB::table('offices')->pluck('office_name', 'id');
         $put = fn ($out, array $row, ?string $last = null) => fputcsv($out, [...$row, $last ?? $office], ',', '"', '\\'); // every line names the office
 
-        return response()->streamDownload(function () use ($byFund, $totals, $num, $put) {
+        return response()->streamDownload(function () use ($byFund, $totals, $num, $put, $names) {
             $out = fopen('php://output', 'w');
             $put($out, ['Fund', 'Collection Date', 'OR Numbers', 'Total Collections', 'Mode of Deposit', 'Deposit Date', 'Amount Deposited', 'Daily Deposit Variance', 'Status', 'Explanation'], 'Office');
             foreach ($byFund as $fund) {
                 $label = $fund['fund_no'].' - '.trim($fund['fund_desc']);
                 foreach ($fund['rows'] as $row) {
                     $status = DepositVariance::statusLabel((string) $row['status'], (bool) $row['has_deposits']);
+                    $whose = isset($names[$row['office_id']]) ? self::safe((string) $names[$row['office_id']]) : null;
                     if (! $row['deposits']) {
-                        $put($out, [self::safe($label), $row['collection_date'], $row['or_range_display'], $num($row['total_collections']), '', '', '', $num($row['daily_variance']), $status, self::safe($row['explanation'])]);
+                        $put($out, [self::safe($label), $row['collection_date'], $row['or_range_display'], $num($row['total_collections']), '', '', '', $num($row['daily_variance']), $status, self::safe($row['explanation'])], $whose);
 
                         continue;
                     }
@@ -186,7 +189,7 @@ class DepositController extends Controller
                             $first ? self::safe($label) : '', $first ? $row['collection_date'] : '', $first ? $row['or_range_display'] : '', $first ? $num($row['total_collections']) : '',
                             self::safe((string) $d['mode_label']), $d['deposit_date'], $num($d['amount']),
                             $first ? $num($row['daily_variance']) : '', $first ? $status : '', $first ? self::safe($row['explanation']) : '',
-                        ]);
+                        ], $whose);
                     }
                 }
                 $put($out, ['SUBTOTAL - '.$label, '', '', $num($fund['subtotals']['total_collections']), '', '', $num($fund['subtotals']['total_deposits']), $num($fund['subtotals']['overall_variance']), DepositVariance::statusLabel((string) $fund['subtotals']['status']), '']);

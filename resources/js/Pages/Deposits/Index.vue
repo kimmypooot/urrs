@@ -23,13 +23,15 @@ import { useSaveOffice } from '@/Composables/useSaveOffice';
 
 defineOptions({ layout: AppLayout });
 
-const { withOffice } = useSaveOffice();
+// A remark is saved for one office, so with all offices shown it is read and not changed.
+const { mustChoose, withOffice } = useSaveOffice();
 
 /** Collections & Deposits: what each fund collected per day against what was deposited, and the day's remark. */
 const props = defineProps({
     filters: { type: Object, required: true },
     byFund: { type: Array, required: true },
     totals: { type: Object, required: true },
+    byOffice: { type: Boolean, default: false },
     remarkOnly: { type: Array, required: true },
     funds: { type: Array, required: true },
     modes: { type: Array, required: true },
@@ -93,7 +95,7 @@ const saveRemark = (clear = false) => {
 
     <PageHeader title="Collections & Deposits" description="What each fund collected per day against what was deposited." :breadcrumbs="[{ label: 'Home', href: '/dashboard' }, { label: 'Reports' }, { label: 'Collections & Deposits' }]">
         <template #actions>
-            <Button variant="outline" icon="chat" @click="openRemark(filters.fund_no || funds[0]?.fund_no || '', filters.to)">Remarks</Button>
+            <Button v-if="!mustChoose" variant="outline" icon="chat" @click="openRemark(filters.fund_no || funds[0]?.fund_no || '', filters.to)">Remarks</Button>
             <Button variant="danger" icon="printer" :href="`/deposits/pdf?${query}`" external>PDF</Button>
             <Button variant="success" icon="download" :href="`/deposits/csv?${query}`" external>CSV</Button>
         </template>
@@ -133,6 +135,7 @@ const saveRemark = (clear = false) => {
                 <thead class="bg-surface-muted text-xs">
                     <tr>
                         <th rowspan="2" class="border border-border p-2">Collection Date</th>
+                        <th v-if="byOffice" rowspan="2" class="border border-border p-2">Office</th>
                         <th rowspan="2" class="border border-border p-2">OR Numbers</th>
                         <th rowspan="2" class="border border-border p-2 text-right">Total Collections</th>
                         <th colspan="3" class="border border-border p-2">Deposit Details</th>
@@ -147,12 +150,13 @@ const saveRemark = (clear = false) => {
                     </tr>
                 </thead>
                 <tbody>
-                    <template v-for="row in fund.rows" :key="row.collection_date">
+                    <template v-for="row in fund.rows" :key="row.collection_date + row.office">
                         <tr v-for="(d, i) in row.deposits.length ? row.deposits : [null]" :key="d?.id ?? 'none'" :class="rowClass[row.status]">
                             <template v-if="i === 0">
                                 <td :rowspan="Math.max(1, row.deposits.length)" class="border border-border p-2 text-center align-middle font-semibold">
                                     {{ day(row.collection_date) }}<br /><span class="text-xs font-normal text-text-muted">{{ weekday(row.collection_date) }}</span>
                                 </td>
+                                <td v-if="byOffice" :rowspan="Math.max(1, row.deposits.length)" class="border border-border p-2 text-center align-middle text-xs font-semibold">{{ row.office }}</td>
                                 <td :rowspan="Math.max(1, row.deposits.length)" class="max-w-[10rem] break-words border border-border p-2 align-middle text-xs">{{ row.or_range_display }}</td>
                                 <td :rowspan="Math.max(1, row.deposits.length)" class="border border-border p-2 text-right align-middle font-semibold">{{ money(row.total_collections) }}</td>
                             </template>
@@ -178,7 +182,7 @@ const saveRemark = (clear = false) => {
                                 <td :rowspan="Math.max(1, row.deposits.length)" class="border border-border p-2 text-center align-middle">
                                     <div class="flex justify-center gap-1">
                                         <ActionButton icon="plus" tone="primary" label="Add deposit" @click="openDeposit(fund, row)" />
-                                        <ActionButton icon="chat" :tone="row.remark ? 'warning' : 'neutral'" :label="row.remark ? 'Edit remarks' : 'Add remarks'" @click="openRemark(fund.fund_no, row.collection_date, row.remark)" />
+                                        <ActionButton v-if="!mustChoose" icon="chat" :tone="row.remark ? 'warning' : 'neutral'" :label="row.remark ? 'Edit remarks' : 'Add remarks'" @click="openRemark(fund.fund_no, row.collection_date, row.remark)" />
                                     </div>
                                 </td>
                             </template>
@@ -187,7 +191,7 @@ const saveRemark = (clear = false) => {
                 </tbody>
                 <tfoot class="bg-surface-muted font-semibold">
                     <tr>
-                        <td colspan="2" class="border border-border p-2 text-right">Subtotal — {{ fund.fund_desc }}</td>
+                        <td :colspan="byOffice ? 3 : 2" class="border border-border p-2 text-right">Subtotal — {{ fund.fund_desc }}</td>
                         <td class="border border-border p-2 text-right">{{ money(fund.subtotals.total_collections) }}</td>
                         <td colspan="2" class="border border-border p-2 text-right">Total Deposited:</td>
                         <td class="border border-border p-2 text-right">{{ money(fund.subtotals.total_deposits) }}</td>
@@ -221,12 +225,12 @@ const saveRemark = (clear = false) => {
 
     <Card v-if="remarkOnly.length" title="Remarks on dates without collections or deposits">
         <ul class="divide-y divide-border text-sm">
-            <li v-for="r in remarkOnly" :key="r.fund_no + r.collection_date" class="flex items-start justify-between gap-3 py-2">
+            <li v-for="r in remarkOnly" :key="r.fund_no + r.collection_date + r.office" class="flex items-start justify-between gap-3 py-2">
                 <div>
-                    <div class="font-medium">{{ day(r.collection_date) }} · {{ r.fund_no }} — {{ r.fund_desc }}</div>
+                    <div class="font-medium">{{ day(r.collection_date) }} · {{ r.fund_no }} — {{ r.fund_desc }}<template v-if="r.office"> · {{ r.office }}</template></div>
                     <div class="whitespace-pre-wrap break-words text-text-muted">{{ r.remarks }}</div>
                 </div>
-                <ActionButton icon="chat" tone="warning" label="Edit remarks" @click="openRemark(r.fund_no, r.collection_date, r.remarks)" />
+                <ActionButton v-if="!mustChoose" icon="chat" tone="warning" label="Edit remarks" @click="openRemark(r.fund_no, r.collection_date, r.remarks)" />
             </li>
         </ul>
     </Card>

@@ -55,7 +55,9 @@ final class DepositsPdf
         $wDDate = 22.0;   // Deposit Date
         $wDep = 26.0;   // Amount Deposited
         $wBal = 26.0;   // Daily Deposit Variance
-        $wRem = 71.0;   // Remarks / Status  (absorbs remainder)
+        $byOffice = array_filter(array_merge([], ...array_column($byFund, 'rows')), fn ($r) => ($r['office'] ?? '') !== '') !== [];
+        $wOffice = $byOffice ? 15.0 : 0.0;   // Office, only when several are listed
+        $wRem = 71.0 - $wOffice;   // Remarks / Status  (absorbs remainder)
         // verify: 22+48+28+26+22+26+26+71 = 269 ✓
 
         $minRowH = 5.0;   // minimum row height (mm)
@@ -88,7 +90,7 @@ final class DepositsPdf
             float $wOR, float $wMode, float $wDDate,
             float $wDep, float $wBal, float $wRem,
             float $minRowH
-        ): array {
+        ) use ($wOffice): array {
             // Returns ['total' => float, 'subHeights' => float[]]
             $subHeights = [];
             $depCount = max(1, count($row['deposits']));
@@ -113,7 +115,9 @@ final class DepositsPdf
                 } : '';
                 $remH = ($i === 0) ? $p->cellHeight($remTxt, $wRem, $minRowH) : $minRowH;
 
-                $subHeights[] = max($minRowH, $orH, $modeH, $remH);
+                $officeH = ($i === 0 && $wOffice > 0) ? $p->cellHeight($row['office'], $wOffice, $minRowH) : $minRowH;
+
+                $subHeights[] = max($minRowH, $orH, $modeH, $remH, $officeH);
             }
 
             return ['total' => array_sum($subHeights), 'subHeights' => $subHeights];
@@ -206,13 +210,16 @@ final class DepositsPdf
 
         // ── Closure: draw column header row ──────────────────────────────────
         $drawTableHeader = function () use (
-            $pdf, $hdrH, $wDate, $wOR, $wCol, $wMode, $wDDate, $wDep, $wBal, $wRem
+            $pdf, $hdrH, $wDate, $wOffice, $wOR, $wCol, $wMode, $wDDate, $wDep, $wBal, $wRem
         ): void {
             $pdf->SetFont('B', 7.5);
             $pdf->SetFillColor(15, 40, 90);
             $pdf->SetTextColor(255, 255, 255);
             $pdf->SetDrawColor(180, 180, 180);
             $pdf->HeaderCell($wDate, $hdrH, "Collection\nDate", 1, 'C', true);
+            if ($wOffice > 0) {
+                $pdf->HeaderCell($wOffice, $hdrH, 'Office', 1, 'C', true);
+            }
             $pdf->HeaderCell($wOR, $hdrH, 'OR Numbers', 1, 'C', true);
             $pdf->HeaderCell($wCol, $hdrH, "Total\nCollections", 1, 'C', true);
             $pdf->HeaderCell($wMode, $hdrH, "Deposit\nMode", 1, 'C', true);
@@ -235,7 +242,7 @@ final class DepositsPdf
             bool $shade
         ) use (
             $pdf, $lm, $modeAbbr, $measureBlock,
-            $wDate, $wOR, $wCol, $wMode, $wDDate, $wDep, $wBal, $wRem, $minRowH
+            $wDate, $wOffice, $wOR, $wCol, $wMode, $wDDate, $wDep, $wBal, $wRem, $minRowH
         ): void {
             $depCount = count($row['deposits']);
             $blockInfo = $measureBlock(
@@ -269,6 +276,13 @@ final class DepositsPdf
             $pdf->WrapCell($wDate, $spanH,
                 date('m/d/Y', strtotime($row['collection_date'])),
                 true, 'C', $shade);
+
+            // Office — only when several are listed; the columns after it start where it ends
+            if ($wOffice > 0) {
+                $pdf->SetXY($x0 + $wDate, $y0);
+                $pdf->WrapCell($wOffice, $spanH, $row['office'], true, 'C', $shade);
+                $x0 += $wOffice;
+            }
 
             // OR Numbers — may wrap, spans block
             $pdf->SetXY($x0 + $wDate, $y0);
