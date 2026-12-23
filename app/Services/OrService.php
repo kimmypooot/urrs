@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\DB;
  */
 class OrService
 {
-    /** What the audit trail keeps of an edited receipt, and what each part is called there. */
+    /** What the audit trail keeps of an edited or deleted receipt, and what each part is called there. */
     private const RECORDED = [
         'or_no' => 'OR number', 'or_date' => 'date', 'fund_no' => 'fund', 'payor' => 'payor', 'col_off' => 'collecting officer',
         'payment' => 'mode of payment', 'payment_details' => 'payment details', 'total' => 'total', 'items' => 'lines', 'payees' => 'participants',
@@ -65,7 +65,7 @@ class OrService
             }
 
             $orNo = $or->or_no;
-            $before = ['or_no' => $orNo, 'payor' => $or->payor, 'total' => $or->total];
+            $before = $this->snapshot($or);
 
             $or->items()->delete();
             $or->delete();
@@ -307,7 +307,8 @@ class OrService
 
     /**
      * The receipt as it stands in the database, for the audit trail: an edit
-     * replaces its lines and names, so nothing else keeps what they were.
+     * replaces its lines and names and a delete removes them, so nothing else
+     * keeps what they were.
      *
      * @return array<key-of<self::RECORDED>, mixed>
      */

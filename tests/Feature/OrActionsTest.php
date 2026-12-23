@@ -77,6 +77,9 @@ class OrActionsTest extends TestCase
         $or = $this->receipt();
         $rangeId = DB::table('or_number_ranges')->insertGetId(['range_start' => '0001', 'range_end' => '0100', 'current_no' => '0001', 'is_active' => 1, 'created_by' => 'T', 'source' => 'beginning']);
         DB::table('or_print_requests')->insert(['request_uid' => md5('a'), 'or_header_id' => $or->id, 'or_no' => '0001', 'action' => 'print', 'output' => 'pdf', 'requested_by' => 'T']);
+        [$lines, $names] = [$or->items()->orderBy('id')->pluck('amount')->all(), $or->payees()->orderBy('seq')->pluck('payee_name')->all()];
+        $this->assertNotEmpty($lines);
+        $this->assertNotEmpty($names);
 
         $this->actingAs($this->user)->delete("/or/{$or->id}", ['reason' => 'Not issued'])
             ->assertRedirect('/or')->assertSessionHas('status');
@@ -89,6 +92,11 @@ class OrActionsTest extends TestCase
         $this->assertSame($this->user->username, $recycled->recycled_by);
         $this->assertNull(DB::table('or_print_requests')->where('request_uid', md5('a'))->value('or_header_id'));
         $this->assertSame('0001', DB::table('audit_log')->where('event_type', 'or_delete')->value('record_key'));
+
+        // The receipt itself is gone, so the entry is the only place its lines and names remain.
+        $kept = json_decode(DB::table('audit_log')->where('event_type', 'or_delete')->value('old_value'), true);
+        $this->assertSame([$or->payor, $or->or_date->toDateString(), $or->total], [$kept['payor'], $kept['or_date'], $kept['total']]);
+        $this->assertSame([$lines, $names], [array_column($kept['items'], 'amount'), $kept['payees']]);
     }
 
     public function test_deleting_the_same_number_twice_keeps_one_recycled_row(): void
