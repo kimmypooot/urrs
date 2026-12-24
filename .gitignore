@@ -33,3 +33,7 @@ Thumbs.db
 # Local tooling and the pre-port copy of the UI kit.
 /.claude
 /storage/ui-backup-before-imis-port
+
+# Server-only files
+/public/default.php
+error_log
