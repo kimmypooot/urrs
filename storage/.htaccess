@@ -1,0 +1,3 @@
+# This app also sits inside cscro8.com's web root: nothing here may be served directly.
+RewriteEngine On
+RewriteRule ^ - [F,L]
