@@ -40,9 +40,12 @@ Route::redirect('/', '/dashboard')->name('home');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [SessionController::class, 'create'])->name('login');
-    Route::get('/sso', [ImisSsoController::class, 'show'])->middleware('throttle:30,1')->name('sso');
-    Route::post('/sso', [ImisSsoController::class, 'store'])->middleware('throttle:30,1')->name('sso.store');
 });
+
+// Not under `guest`: a token from IMIS is a new sign-in that replaces any
+// session the browser still holds (see ImisSsoController).
+Route::get('/sso', [ImisSsoController::class, 'show'])->middleware('throttle:30,1')->name('sso');
+Route::post('/sso', [ImisSsoController::class, 'store'])->middleware('throttle:30,1')->name('sso.store');
 
 // IMIS signs the person out of URRS when they sign out of IMIS.
 Route::post('/sso/logout', ImisSsoLogoutController::class)->middleware('throttle:60,1')->name('sso.logout');

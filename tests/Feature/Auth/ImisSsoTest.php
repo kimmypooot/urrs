@@ -235,4 +235,24 @@ class ImisSsoTest extends TestCase
 
         $this->assertAuthenticated();
     }
+
+    public function test_a_different_persons_token_replaces_the_session_the_browser_still_holds(): void
+    {
+        $previous = User::factory()->create();
+        $this->fakeImis(['id' => 99, 'username' => 'newperson']);
+
+        $this->actingAs($previous)->post('/sso', ['sso_token' => 'abc123'])->assertRedirect('/dashboard');
+
+        $this->assertAuthenticatedAs(User::where('imis_user_id', 99)->firstOrFail());
+    }
+
+    public function test_the_sso_page_still_takes_a_new_token_while_someone_is_signed_in(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        $this->get('/sso?sso_token=abc123')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Auth/ImisSso', false)->where('token', 'abc123'));
+        $this->get('/sso')->assertRedirect('/dashboard');
+    }
 }
