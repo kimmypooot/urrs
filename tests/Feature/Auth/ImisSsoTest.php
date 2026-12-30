@@ -10,7 +10,10 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Session;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -185,5 +188,51 @@ class ImisSsoTest extends TestCase
 
         $this->assertGuest();
         $this->assertTrue(AuditLog::where('user_id', $user->id)->where('action', 'logout')->exists());
+    }
+
+    public function test_imis_signing_out_ends_the_urrs_session_it_started(): void
+    {
+        $sid = str_repeat('s', 64);
+        $this->fakeImis(['sid' => $sid]);
+        $this->post('/sso', ['sso_token' => 'abc123'])->assertRedirect('/dashboard');
+
+        $row = DB::table('imis_sessions')->sole();
+        $this->assertSame(hash('sha256', $sid), $row->sid_hash);
+        Session::getHandler()->write($row->session_id, 'payload');
+
+        $this->postJson('/sso/logout', ['sid' => $sid])->assertOk()->assertJson(['success' => true]);
+
+        $this->assertSame(0, DB::table('imis_sessions')->count());
+        $this->assertSame('', Session::getHandler()->read($row->session_id));
+    }
+
+    public function test_an_unknown_sid_signs_nobody_out_and_is_not_an_error(): void
+    {
+        $this->fakeImis(['sid' => str_repeat('s', 64)]);
+        $this->post('/sso', ['sso_token' => 'abc123']);
+
+        $this->postJson('/sso/logout', ['sid' => str_repeat('x', 64)])->assertOk();
+        $this->postJson('/sso/logout', ['sid' => 'short'])->assertOk();
+        $this->postJson('/sso/logout')->assertOk();
+
+        $this->assertSame(1, DB::table('imis_sessions')->count());
+    }
+
+    public function test_no_sid_from_imis_records_nothing(): void
+    {
+        $this->fakeImis();
+        $this->post('/sso', ['sso_token' => 'abc123'])->assertRedirect('/dashboard');
+
+        $this->assertSame(0, DB::table('imis_sessions')->count());
+    }
+
+    public function test_a_failure_recording_the_imis_session_does_not_block_sign_in(): void
+    {
+        Schema::drop('imis_sessions');
+        $this->fakeImis(['sid' => str_repeat('s', 64)]);
+
+        $this->post('/sso', ['sso_token' => 'abc123'])->assertRedirect('/dashboard');
+
+        $this->assertAuthenticated();
     }
 }

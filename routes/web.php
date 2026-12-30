@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\Auth\ImisSsoController;
+use App\Http\Controllers\Auth\ImisSsoLogoutController;
 use App\Http\Controllers\Auth\SessionController;
 use App\Http\Controllers\Auth\SessionHeartbeatController;
 use App\Http\Controllers\AutomatedBackupController;
@@ -42,6 +43,9 @@ Route::middleware('guest')->group(function () {
     Route::get('/sso', [ImisSsoController::class, 'show'])->middleware('throttle:30,1')->name('sso');
     Route::post('/sso', [ImisSsoController::class, 'store'])->middleware('throttle:30,1')->name('sso.store');
 });
+
+// IMIS signs the person out of URRS when they sign out of IMIS.
+Route::post('/sso/logout', ImisSsoLogoutController::class)->middleware('throttle:60,1')->name('sso.logout');
 
 Route::middleware('auth')->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');

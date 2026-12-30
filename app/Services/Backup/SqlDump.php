@@ -19,7 +19,7 @@ final class SqlDump
     public const END_MARK = '-- End of backup';
 
     /** Laravel's own bookkeeping, which a backup must not carry (a restore would log everyone out). */
-    private const SKIP = ['sessions', 'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs'];
+    private const SKIP = ['sessions', 'imis_sessions', 'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs'];
 
     private const BATCH_BYTES = 262144;
 
